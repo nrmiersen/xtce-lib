@@ -88,3 +88,6 @@ extend-select = ["D413"]
 known-first-party = ["xtce_lib"]
 [tool.ruff.lint.pydocstyle]
 convention = "google"
+
+[tool.uv]
+exclude-newer = "7 days"
