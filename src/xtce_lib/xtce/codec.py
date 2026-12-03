@@ -37,6 +37,21 @@ from .enum import (
 from .reference import ArgumentInstanceRef, ParameterInstanceRef
 
 
+def _integer_adjustment_v1_1(
+    adjustment: LinearAdjustment | None,
+) -> xtce_1_1.IntegerValueType.DynamicValue.LinearAdjustment | None:
+    """Convert an integer-valued XTCE 1.1 linear adjustment."""
+    if adjustment is None:
+        return None
+    if not adjustment.slope.is_integer() or not adjustment.intercept.is_integer():
+        raise ValueError(
+            "XTCE 1.1 integer adjustment slope and intercept must be integers"
+        )
+    return xtce_1_1.IntegerValueType.DynamicValue.LinearAdjustment(
+        slope=int(adjustment.slope), intercept=int(adjustment.intercept)
+    )
+
+
 def parse_integer_value_v1_1(
     integer_value: xtce_1_1.IntegerValueType | None,
 ) -> int | DynamicValue | DiscreteLookupList | None:
@@ -306,9 +321,7 @@ class DynamicValue(XtceBaseModel):
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
         kwargs = super()._to_v1_1_kwargs(policy)
         kwargs["parameter_instance_ref"] = self.instance._to_v1_1(policy)
-        kwargs["linear_adjustment"] = (
-            self.linear_adjustment._to_v1_1(policy) if self.linear_adjustment else None
-        )
+        kwargs["linear_adjustment"] = _integer_adjustment_v1_1(self.linear_adjustment)
         return kwargs
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
@@ -406,9 +419,7 @@ class ArgumentDynamicValue(XtceBaseModel):
 
         kwargs = super()._to_v1_1_kwargs(policy)
         kwargs["parameter_instance_ref"] = instance._to_v1_1(policy)
-        kwargs["linear_adjustment"] = (
-            self.linear_adjustment._to_v1_1(policy) if self.linear_adjustment else None
-        )
+        kwargs["linear_adjustment"] = _integer_adjustment_v1_1(self.linear_adjustment)
         return kwargs
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
@@ -512,6 +523,10 @@ class DataEncoding(XtceBaseModel, ABC):
     the significances would be listed as 3 (0x0A), 2 (0x0B), 1 (0x0C), 0 (0x0D) with 3
     being first in the list, and for leastSignificantByteFirst/little endian as 0
     (0x0D), 1 (0x0C), 2 (0x0B), 3 (0x0A) with 0 being first in the list.
+
+    Explicit byte-order lists must contain at least two entries in XTCE 1.1.
+    Little-endian order with an unknown size cannot be represented in XTCE 1.1
+    and is subject to the downgrade policy.
 
     """
 
@@ -636,24 +651,32 @@ class DataEncoding(XtceBaseModel, ABC):
             else None
         )
         kwargs["bit_order"] = xtce_1_1.DataEncodingTypeBitOrder(self.bit_order.value)
+        if isinstance(self.byte_order, list):
+            if len(self.byte_order) < 2:
+                raise ValueError("XTCE 1.1 byte_order requires at least two entries")
+            byte_order = self.byte_order
+        elif size_in_bits is not None and size_in_bits > 8:
+            byte_count = (size_in_bits + 7) // 8
+            byte_order = list(range(byte_count))
+            if self.byte_order == Endian.BIG:
+                byte_order.reverse()
+        else:
+            if size_in_bits is None:
+                self._enforce_unsupported_field(
+                    field_name="byte_order",
+                    current_value=self.byte_order,
+                    empty_value=Endian.BIG,
+                    target_version=XtceVersion.V1_1,
+                    policy=policy,
+                )
+            byte_order = None
         kwargs["byte_order_list"] = (
             xtce_1_1.ByteOrderType(
                 byte=[
-                    xtce_1_1.ByteOrderType.Byte(byte_significance=b)
-                    for b in self.byte_order
-                ]
-                if isinstance(self.byte_order, list)
-                else [  # Big endian byte order list
-                    xtce_1_1.ByteOrderType.Byte(byte_significance=b)
-                    for b in range(size_in_bits // 8 - 1, -1, -1)
-                ]
-                if self.byte_order == Endian.BIG
-                else [  # Little endian byte order list
-                    xtce_1_1.ByteOrderType.Byte(byte_significance=b)
-                    for b in range(size_in_bits // 8)
+                    xtce_1_1.ByteOrderType.Byte(byte_significance=b) for b in byte_order
                 ]
             )
-            if size_in_bits is not None
+            if byte_order is not None
             else None
         )
         return kwargs
@@ -741,7 +764,11 @@ class IntegerDataEncoding(DataEncoding):
         default=8,
         examples=[-1, 8, 16, 32, 64],
     )
-    """Number of bits to use for the raw encoding."""
+    """Number of bits to use for the raw encoding.
+
+    The value -1 indicates a size that may be determined at runtime.
+
+    """
 
     # TODO add valid bit sizes and associated encodings in docstring
 
@@ -834,7 +861,9 @@ class IntegerDataEncoding(DataEncoding):
             policy=policy,
         )
 
-        kwargs = super()._to_v1_1_kwargs(policy, self.size_in_bits)
+        kwargs = super()._to_v1_1_kwargs(
+            policy, None if self.size_in_bits == -1 else self.size_in_bits
+        )
         kwargs["default_calibrator"] = (
             self.default_calibrator._to_v1_1(policy)
             if self.default_calibrator
@@ -919,6 +948,8 @@ class FloatDataEncoding(DataEncoding):
     - `80`: IEEE754_1985
     - `128`: IEEE754
 
+    XTCE 1.1 supports only 32, 64, and 128 bits.
+
     """
 
     change_threshold: float | None = None
@@ -953,7 +984,7 @@ class FloatDataEncoding(DataEncoding):
             else []
         )
         kwargs["encoding"] = FloatEncoding._from_v1_1(obj.encoding)
-        kwargs["size_in_bits"] = obj.size_in_bits
+        kwargs["size_in_bits"] = obj.size_in_bits.value
         kwargs["change_threshold"] = None  # Not supported in v1.1
         return kwargs
 
@@ -974,7 +1005,7 @@ class FloatDataEncoding(DataEncoding):
             else []
         )
         kwargs["encoding"] = FloatEncoding._from_v1_2(obj.encoding)
-        kwargs["size_in_bits"] = obj.size_in_bits
+        kwargs["size_in_bits"] = obj.size_in_bits.value
         kwargs["change_threshold"] = obj.change_threshold
         return kwargs
 
@@ -995,11 +1026,18 @@ class FloatDataEncoding(DataEncoding):
             else []
         )
         kwargs["encoding"] = FloatEncoding._from_v1_3(obj.encoding)
-        kwargs["size_in_bits"] = obj.size_in_bits
+        kwargs["size_in_bits"] = obj.size_in_bits.value
         kwargs["change_threshold"] = obj.change_threshold
         return kwargs
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        self._enforce_restricted_value(
+            field_name="size_in_bits",
+            current_value=self.size_in_bits,
+            allowed_values={32, 64, 128},
+            target_version=XtceVersion.V1_1,
+            policy=policy,
+        )
         self._enforce_unsupported_field(
             field_name="change_threshold",
             current_value=self.change_threshold,
@@ -1020,7 +1058,9 @@ class FloatDataEncoding(DataEncoding):
             converter=lambda c: c._to_v1_1(policy),
         )
         kwargs["encoding"] = self.encoding._to_v1_1(policy)
-        kwargs["size_in_bits"] = self.size_in_bits
+        kwargs["size_in_bits"] = xtce_1_1.FloatDataEncodingTypeSizeInBits(
+            self.size_in_bits
+        )
         return kwargs
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
@@ -1037,7 +1077,7 @@ class FloatDataEncoding(DataEncoding):
             converter=lambda c: c._to_v1_2(policy),
         )
         kwargs["encoding"] = self.encoding._to_v1_2(policy)
-        kwargs["size_in_bits"] = self.size_in_bits
+        kwargs["size_in_bits"] = xtce_1_2.FloatEncodingSizeInBitsType(self.size_in_bits)
         kwargs["change_threshold"] = self.change_threshold
         return kwargs
 
@@ -1055,7 +1095,7 @@ class FloatDataEncoding(DataEncoding):
             converter=lambda c: c._to_v1_3(policy),
         )
         kwargs["encoding"] = self.encoding._to_v1_3(policy)
-        kwargs["size_in_bits"] = self.size_in_bits
+        kwargs["size_in_bits"] = xtce_1_3.FloatEncodingSizeInBitsType(self.size_in_bits)
         kwargs["change_threshold"] = self.change_threshold
         return kwargs
 
@@ -1077,8 +1117,8 @@ class StringDataEncoding(DataEncoding):
     - `allocation_size`: Should be set to `None`, `DynamicValue`, or
         `DiscreteLookupList`.
     - `max_size_in_bits`: Required to define the maximum size of the string.
-    - `termination_character` or `leading_size`: Required to determine the end of the
-        string.
+    - `termination_character` or `leading_size`: Required when no allocation size is
+        provided, and for variable strings exported to XTCE 1.3.
 
     """
 
@@ -1143,8 +1183,7 @@ class StringDataEncoding(DataEncoding):
             raise ValueError(
                 "cannot have both a termination_character and a leading_size"
             )
-        is_variable_string = not isinstance(self.allocation_size, int)
-        if is_variable_string:
+        if self.allocation_size is None:
             if self.termination_character is None and self.leading_size is None:
                 raise ValueError(
                     "variable strings must define either a termination_character or a "
@@ -1270,7 +1309,14 @@ class StringDataEncoding(DataEncoding):
             policy=policy,
         )
 
-        kwargs = super()._to_v1_1_kwargs(policy)
+        size = (
+            self.allocation_size
+            if self.byte_order == Endian.LITTLE
+            and isinstance(self.allocation_size, int)
+            and self.allocation_size > 0
+            else None
+        )
+        kwargs = super()._to_v1_1_kwargs(policy, size)
         if self.allocation_size is not None:
             # This is a fixed string
             self._enforce_unsupported_field(
@@ -1375,7 +1421,12 @@ class StringDataEncoding(DataEncoding):
             if self.leading_size is not None:
                 content_choice = self.leading_size._to_v1_3(policy)
             else:
-                content_choice = self.termination_character or b"\x00"
+                content_choice = self._enforce_required_field(
+                    field_name="termination_character or leading_size",
+                    current_value=self.termination_character,
+                    target_version=XtceVersion.V1_3,
+                    policy=policy,
+                )
             kwargs["choice"] = xtce_1_3.VariableStringType(
                 choice=(
                     self.allocation_size._to_v1_3(policy)
@@ -1392,11 +1443,10 @@ class StringDataEncoding(DataEncoding):
 class ArgumentStringDataEncoding(DataEncoding):
     """Define how a string value is encoded.
 
-    Can either be fixed or variable length. The rules are as follows:
+    Can either be fixed or variable length. A content marker is required when the
+    allocation size is absent, and for variable strings exported to XTCE 1.3.
 
     """
-
-    # TODO add rules
 
     allocation_size: int | ArgumentDynamicValue | ArgumentDiscreteLookupList | None = (
         None
@@ -1459,8 +1509,7 @@ class ArgumentStringDataEncoding(DataEncoding):
             raise ValueError(
                 "cannot have both a termination_character and a leading_size"
             )
-        is_variable_string = not isinstance(self.allocation_size, int)
-        if is_variable_string:
+        if self.allocation_size is None:
             if self.termination_character is None and self.leading_size is None:
                 raise ValueError(
                     "variable strings must define either a termination_character or a "
@@ -1594,7 +1643,14 @@ class ArgumentStringDataEncoding(DataEncoding):
             policy=policy,
         )
 
-        kwargs = super()._to_v1_1_kwargs(policy)
+        size = (
+            self.allocation_size
+            if self.byte_order == Endian.LITTLE
+            and isinstance(self.allocation_size, int)
+            and self.allocation_size > 0
+            else None
+        )
+        kwargs = super()._to_v1_1_kwargs(policy, size)
         if self.allocation_size is not None:
             # This is a fixed string
             self._enforce_unsupported_field(
@@ -1699,7 +1755,12 @@ class ArgumentStringDataEncoding(DataEncoding):
             if self.leading_size is not None:
                 content_choice = self.leading_size._to_v1_3(policy)
             else:
-                content_choice = self.termination_character or b"\x00"
+                content_choice = self._enforce_required_field(
+                    field_name="termination_character or leading_size",
+                    current_value=self.termination_character,
+                    target_version=XtceVersion.V1_3,
+                    policy=policy,
+                )
             kwargs["choice"] = xtce_1_3.ArgumentVariableStringType(
                 choice=(
                     self.allocation_size._to_v1_3(policy)
@@ -1780,7 +1841,14 @@ class BinaryDataEncoding(DataEncoding):
         return kwargs
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
-        kwargs = super()._to_v1_1_kwargs(policy)
+        size = (
+            self.size_in_bits
+            if self.byte_order == Endian.LITTLE
+            and isinstance(self.size_in_bits, int)
+            and self.size_in_bits > 0
+            else None
+        )
+        kwargs = super()._to_v1_1_kwargs(policy, size)
         kwargs["size_in_bits"] = pack_integer_value_v1_1(self.size_in_bits, policy)
         kwargs["from_binary_transform_algorithm"] = (
             self.from_binary_transform_algorithm._to_v1_1(policy)
@@ -1899,7 +1967,14 @@ class ArgumentBinaryDataEncoding(DataEncoding):
         return kwargs
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
-        kwargs = super()._to_v1_1_kwargs(policy)
+        size = (
+            self.size_in_bits
+            if self.byte_order == Endian.LITTLE
+            and isinstance(self.size_in_bits, int)
+            and self.size_in_bits > 0
+            else None
+        )
+        kwargs = super()._to_v1_1_kwargs(policy, size)
         kwargs["size_in_bits"] = pack_argument_integer_value_v1_1(
             self.size_in_bits, policy
         )

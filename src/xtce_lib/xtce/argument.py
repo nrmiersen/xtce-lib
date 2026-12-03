@@ -4,6 +4,7 @@ from typing import Any
 
 from pydantic import Field
 
+from xtce_lib.common.xtce_version import XtceVersion
 from xtce_lib.exceptions import DowngradePolicy
 from xtce_lib.generated import xtce_1_1, xtce_1_2, xtce_1_3
 
@@ -314,8 +315,14 @@ class EnumeratedArgument(ArgumentEnumeratedData):
 class ArrayArgument(ArrayData):
     """Define an array argument."""
 
-    dimensions: list[ArgumentDimension] = Field(default_factory=list, min_length=1)
-    """The dimensions of the array."""
+    dimensions: list[ArgumentDimension | None] = Field(..., min_length=1)
+    """The dimensions of the array.
+
+    A `None` entry indicates bounds unknown in XTCE 1.1. All bounds must be supplied
+    before exporting to XTCE 1.2 or later. Exporting known bounds to XTCE 1.1
+    retains only the dimension count and applies the downgrade policy.
+
+    """
 
     _v1_1_type = xtce_1_1.ArrayDataTypeType
     _v1_2_type = xtce_1_2.ArrayArgumentType
@@ -324,11 +331,7 @@ class ArrayArgument(ArrayData):
     @classmethod
     def _from_v1_1_kwargs(cls, obj: xtce_1_1.ArrayDataTypeType) -> dict[str, Any]:
         kwargs = super()._from_v1_1_kwargs(obj)
-        # TODO maybe find a better way to handle this
-        kwargs["dimensions"] = [
-            ArgumentDimension(start_index=0, end_index=1)
-            for _ in range(obj.number_of_dimensions)
-        ]
+        kwargs["dimensions"] = [None] * obj.number_of_dimensions
         return kwargs
 
     @classmethod
@@ -348,26 +351,46 @@ class ArrayArgument(ArrayData):
         return kwargs
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        if any(dimension is not None for dimension in self.dimensions):
+            self._handle_downgrade(
+                "Data Loss Warning: The bounds in 'dimensions' are not supported "
+                "in XTCE version 1.1; only the dimension count will be retained.",
+                policy,
+            )
         kwargs = super()._to_v1_1_kwargs(
             policy, number_of_dimensions=len(self.dimensions)
         )
         return kwargs
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        if any(dimension is None for dimension in self.dimensions):
+            self._enforce_required_field(
+                field_name="dimensions",
+                current_value=None,
+                target_version=XtceVersion.V1_2,
+                policy=policy,
+            )
         kwargs = super()._to_v1_2_kwargs(policy)
         kwargs["dimension_list"] = self._build_set(
-            items=self.dimensions,
-            set_class=xtce_1_2.DimensionListType,
+            items=[dimension for dimension in self.dimensions if dimension is not None],
+            set_class=xtce_1_2.ArgumentDimensionListType,
             kwarg_name="dimension",
             converter=lambda d: d._to_v1_2(policy),
         )
         return kwargs
 
     def _to_v1_3_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        if any(dimension is None for dimension in self.dimensions):
+            self._enforce_required_field(
+                field_name="dimensions",
+                current_value=None,
+                target_version=XtceVersion.V1_3,
+                policy=policy,
+            )
         kwargs = super()._to_v1_3_kwargs(policy)
         kwargs["dimension_list"] = self._build_set(
-            items=self.dimensions,
-            set_class=xtce_1_3.DimensionListType,
+            items=[dimension for dimension in self.dimensions if dimension is not None],
+            set_class=xtce_1_3.ArgumentDimensionListType,
             kwarg_name="dimension",
             converter=lambda d: d._to_v1_3(policy),
         )

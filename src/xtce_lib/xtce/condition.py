@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import datetime
 from abc import ABC
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 from pydantic import Field
 
@@ -1006,7 +1006,12 @@ class ArgumentBooleanExpression(XtceBaseModel):
 class MatchCriteria(XtceBaseModel):
     """Define criteria used to match a particular condition."""
 
-    criteria: Comparison | list[Comparison] | BooleanExpression | InputAlgorithm
+    criteria: (
+        Comparison
+        | Annotated[list[Comparison], Field(min_length=1)]
+        | BooleanExpression
+        | InputAlgorithm
+    )
     """The criteria used to match a particular condition."""
 
     _v1_1_type = xtce_1_1.MatchCriteriaType

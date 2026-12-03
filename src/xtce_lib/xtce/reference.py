@@ -315,7 +315,7 @@ class ArgumentInstanceRef(XtceBaseModel):
 
     """
 
-    ref: str = Field(..., pattern=EXPD_NAME_REF_NO_PATH)
+    ref: str = Field(..., pattern=rf"^{EXPD_NAME_REF_NO_PATH}$")
     """The name of the argument to reference."""
 
     use_calibrated_value: bool = Field(default=True)

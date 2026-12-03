@@ -1,18 +1,23 @@
-"""Test reference models."""
+"""Tests for the `xtce_lib.xtce.reference` module."""
+
+from unittest.mock import MagicMock
 
 import pytest
+from _versioned_model_tests import VersionedModelTestMixin
+from constants import VERSION_MODULES, XtceTestVersions
 from pydantic import ValidationError
 
 from xtce_lib import (
     ValidationReport,
-    XtceDatabase,
     XtcePath,
+    XtceRegistry,
     XtceSemanticError,
     XtceUnsupportedError,
     XtceVersion,
     xtce,
 )
-from xtce_lib.generated import xtce_1_1, xtce_1_2, xtce_1_3
+from xtce_lib.generated import xtce_1_2
+from xtce_lib.xtce._base import XtceBaseModel
 from xtce_lib.xtce._pattern import (
     EXPD_NAME_REF_NO_PATH,
     EXPD_NAME_REF_W_PATH,
@@ -21,1289 +26,676 @@ from xtce_lib.xtce._pattern import (
 
 
 @pytest.fixture
-def db_and_scope() -> tuple[XtceDatabase, XtcePath]:
-    """Build a concrete database and scope for semantic reference checks."""
-    space_system = xtce.SpaceSystem(
-        name="TestSystem",
-        telemetry_metadata=xtce.TelemetryMetadata(
-            parameters=[
-                xtce.Parameter(name="TestParam1", parameter_type_ref="IntParamType1"),
-                xtce.Parameter(name="TestParam2", parameter_type_ref="IntParamType1"),
-            ],
-            parameter_types=[
-                xtce.IntegerParameter(
-                    name="IntParamType1",
-                    size_in_bits=32,
-                    encoding_type=xtce.IntegerDataEncoding(),
-                ),
-            ],
-            containers=[
-                xtce.SequenceContainer(name="TestContainer", entries=[]),
-            ],
-            streams=[
-                xtce.FixedFrameStream(
-                    name="TestStream",
-                    ref=xtce.ContainerRef(ref=XtcePath("/TestSystem/TestContainer")),
-                    frame_length_bits=32,
-                    sync_strategy=xtce.FixedFrameSyncStrategy(
-                        sync_pattern=xtce.SyncPattern(
-                            pattern=b"\xaa",
-                            pattern_length_in_bits=8,
-                        )
-                    ),
-                )
-            ],
-        ),
-        services=[
-            xtce.Service(
-                name="TestService",
-                refs=[xtce.ContainerRef(ref=XtcePath("/TestSystem/TestContainer"))],
-            )
-        ],
+def reference_registry() -> XtceRegistry:
+    """Build a registry containing parameter, container, and stream targets."""
+    registry = XtceRegistry()
+    registry.register(
+        XtcePath("/System/Parameter"),
+        xtce.Parameter(name="Parameter", parameter_type_ref=XtcePath("ParameterType")),
     )
+    registry.register(
+        XtcePath("/System/Container"),
+        xtce.SequenceContainer(name="Container", entries=[]),
+    )
+    registry.register(
+        XtcePath("/System/Stream"),
+        xtce.FixedFrameStream(
+            name="Stream",
+            ref=xtce.ContainerRef(ref=XtcePath("/System/Container")),
+            frame_length_bits=32,
+            sync_strategy=xtce.FixedFrameSyncStrategy(
+                sync_pattern=xtce.SyncPattern(pattern=b"\xaa", pattern_length_in_bits=8)
+            ),
+        ),
+    )
+    return registry
 
-    db = XtceDatabase.from_space_system(space_system)
-    scope = XtcePath("/TestSystem")
-    return db, scope
 
-
-def validate_reference_semantics(
-    model: object,
-    db_and_scope: tuple[XtceDatabase, XtcePath],
+def _validate_reference(
+    model: XtceBaseModel, registry: XtceRegistry
 ) -> ValidationReport[XtceSemanticError]:
-    """Run semantic validation and return the collected report."""
-    db, scope = db_and_scope
-    report = ValidationReport[XtceSemanticError](title="Semantic Validation")
-    model._validate_semantics(report, db.registry, scope)  # type: ignore[attr-defined]
+    """Validate a reference against the test scope."""
+    report = ValidationReport[XtceSemanticError](title="Reference validation")
+    model._validate_semantics(report, registry, XtcePath("/System"))
     return report
 
 
-class TestParameterRef:
-    """Test ParameterRef model."""
+class TestParameterRef(VersionedModelTestMixin[xtce.ParameterRef]):
+    """Test `xtce.ParameterRef`."""
 
-    @pytest.mark.parametrize(
-        "valid_ref",
-        [
-            "SimpleSat",
-            "/SimpleSat/Bus/BatteryVoltage",
-            XtcePath("/SimpleSat/Bus/BatteryVoltage"),
-            XtcePath("../Bus/BatteryVoltage"),
-            XtcePath("../Payload/Camera/ExposureTime"),
-        ],
-    )
-    def test_accepts_valid_parameter_references(
-        self,
-        valid_ref: str | XtcePath,
-    ) -> None:
-        """Valid parameter reference strings and XtcePath objects should be accepted."""
-        model = xtce.ParameterRef(ref=valid_ref)  # type: ignore[arg-type]
+    def _make_model(self) -> xtce.ParameterRef:
+        """Build a parameter reference."""
+        return xtce.ParameterRef(ref=XtcePath("/System/Voltage"))
 
-        assert model.ref == valid_ref
-
-    @pytest.mark.parametrize(
-        "invalid_ref",
-        [
-            ".",
-            "..",
-            "...",
-            "/",
-            "\t",
-        ],
-    )
-    def test_rejects_invalid_parameter_references(self, invalid_ref: str) -> None:
-        """Malformed parameter references should fail validation."""
-        with pytest.raises(ValidationError):
-            xtce.ParameterRef(ref=XtcePath(invalid_ref))
-
-    def test_rejects_non_string_reference_values(self) -> None:
-        """Reference values must be strings or XtcePath objects."""
-        with pytest.raises(ValidationError):
-            xtce.ParameterRef(ref=123)  # type: ignore[arg-type]
-
-    @pytest.mark.parametrize(
-        ("version", "raw_obj"),
-        [
-            (
-                XtceVersion.V1_1,
-                xtce_1_1.ParameterRefType(parameter_ref="/SimpleSat/Bus/Voltage"),
-            ),
-            (
-                XtceVersion.V1_2,
-                xtce_1_2.ParameterRefType(parameter_ref="/SimpleSat/Bus/Voltage"),
-            ),
-            (
-                XtceVersion.V1_3,
-                xtce_1_3.ParameterRefType(parameter_ref="/SimpleSat/Bus/Voltage"),
-            ),
-        ],
-    )
-    def test_from_xsdata_for_each_version(
-        self,
-        version: XtceVersion,
-        raw_obj: object,
-    ) -> None:
-        """from_xsdata should map versioned ParameterRefType objects to ParameterRef."""
-        model = xtce.ParameterRef.from_xsdata(raw_obj, version)
-
-        assert isinstance(model, xtce.ParameterRef)
-        assert model.ref == "/SimpleSat/Bus/Voltage"
-
-    @pytest.mark.parametrize(
-        ("version", "expected_type"),
-        [
-            (XtceVersion.V1_1, xtce_1_1.ParameterRefType),
-            (XtceVersion.V1_2, xtce_1_2.ParameterRefType),
-            (XtceVersion.V1_3, xtce_1_3.ParameterRefType),
-        ],
-    )
-    def test_to_xsdata_for_each_version(
-        self,
-        version: XtceVersion,
-        expected_type: type,
-    ) -> None:
-        """to_xsdata should return the appropriate versioned ParameterRefType."""
-        model = xtce.ParameterRef(ref=XtcePath("/SimpleSat/Bus/Voltage"))
-
-        raw_obj = model.to_xsdata(version)
-
-        assert isinstance(raw_obj, expected_type)
-        assert raw_obj.parameter_ref == "/SimpleSat/Bus/Voltage"
-
-    @pytest.mark.parametrize(
-        "version",
-        [XtceVersion.V1_1, XtceVersion.V1_2, XtceVersion.V1_3],
-    )
-    def test_round_trip_through_xsdata_preserves_ref(
-        self,
-        version: XtceVersion,
-    ) -> None:
-        """Converting to xsdata and back should preserve the reference string."""
-        original = xtce.ParameterRef(ref=XtcePath("/SimpleSat/Bus/Voltage"))
-
-        round_tripped = xtce.ParameterRef.from_xsdata(
-            original.to_xsdata(version), version
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the corresponding raw parameter reference."""
+        return VERSION_MODULES[version].ParameterRefType(
+            parameter_ref="/System/Voltage"
         )
 
-        assert round_tripped == original
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_from_xsdata(self, version: XtceVersion) -> None:
+        """Import a parameter reference from each version."""
+        self._assert_from_xsdata(version)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_to_xsdata(self, version: XtceVersion) -> None:
+        """Export a parameter reference to each version."""
+        self._assert_to_xsdata(version)
+
+    @pytest.mark.parametrize(
+        "ref",
+        [
+            "Parameter",
+            "/System/Bus/Voltage",
+            "../Bus/Voltage",
+            "array[2].member",
+        ],
+    )
+    def test_accepts_parameter_paths(self, ref: str) -> None:
+        """Accept absolute, relative, and expanded parameter paths."""
+        model = xtce.ParameterRef(ref=XtcePath(ref))
+
+        assert model.ref == XtcePath(ref)
+
+    def test_accepts_string_reference(self) -> None:
+        """Convert a string reference to an XTCE path."""
+        model = xtce.ParameterRef.model_validate({"ref": "../Bus/Voltage"})
+
+        assert model.ref == XtcePath("../Bus/Voltage")
+
+    @pytest.mark.parametrize("ref", [".", "..", "...", "/", "\t"])
+    def test_rejects_invalid_paths(self, ref: str) -> None:
+        """Reject malformed parameter paths."""
+        with pytest.raises(ValidationError) as error:
+            xtce.ParameterRef(ref=XtcePath(ref))
+
+        assert error.value.errors()[0]["loc"] == ("ref",)
+
+    def test_requires_reference(self) -> None:
+        """Require a parameter reference."""
+        with pytest.raises(ValidationError) as error:
+            xtce.ParameterRef()  # type: ignore[reportCallIssue]
+
+        assert error.value.errors()[0]["loc"] == ("ref",)
+        assert error.value.errors()[0]["type"] == "missing"
+
+    def test_rejects_non_string_reference(self) -> None:
+        """Reject a non-string reference."""
+        with pytest.raises(ValidationError) as error:
+            xtce.ParameterRef.model_validate({"ref": 123})
+
+        assert error.value.errors()[0]["loc"] == ("ref",)
 
     def test_json_schema_exposes_pattern_and_examples(self) -> None:
-        """Schema should expose regex and examples for API/documentation tooling."""
-        schema = xtce.ParameterRef.model_json_schema()
+        """Expose the reference pattern and examples in the schema."""
+        ref = xtce.ParameterRef.model_json_schema()["properties"]["ref"]
 
-        assert schema["properties"]["ref"]["pattern"] == EXPD_NAME_REF_W_PATH
-        assert schema["properties"]["ref"]["examples"] == [
+        assert ref["pattern"] == EXPD_NAME_REF_W_PATH
+        assert ref["examples"] == [
             "/ConkSat/Bus/BatteryVoltage",
             "../Bus/BatteryVoltage",
             "../Payload/Camera/ExposureTime",
         ]
 
-    def test_validate_semantics_accepts_resolvable_parameter(
-        self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-    ) -> None:
-        """validate_semantics should pass for a resolvable Parameter target."""
-        db, scope = db_and_scope
-        model = xtce.ParameterRef(ref=XtcePath("/TestSystem/TestParam1"))
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_round_trip(self, version: XtceVersion) -> None:
+        """Preserve the parameter path through each version."""
+        model = self._make_model()
 
-        report = ValidationReport[XtceSemanticError](title="Semantic Validation")
-        model._validate_semantics(report, db.registry, scope)
-
-        assert report.is_valid
-
-    @pytest.mark.parametrize(
-        "bad_ref",
-        [
-            "/TestSystem/TestArray[2]",
-            "/TestSystem/Agg.field",
-        ],
-    )
-    def test_validate_semantics_rejects_array_or_aggregate_references(
-        self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-        bad_ref: str,
-    ) -> None:
-        """validate_semantics should reject array and aggregate references."""
-        model = xtce.ParameterRef(ref=XtcePath(bad_ref))
-
-        report = validate_reference_semantics(model, db_and_scope)
-
-        assert [error.message for error in report.errors] == [
-            f"reference '{bad_ref}' contains an array index or aggregate member, but a standalone ParameterRef must reference a parameter only",
-            f"reference '{bad_ref}' does not resolve to a valid object from scope '/TestSystem'",
-        ]
-
-    def test_validate_semantics_rejects_unresolvable_reference(
-        self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-    ) -> None:
-        """validate_semantics should fail when the reference does not resolve."""
-        model = xtce.ParameterRef(ref=XtcePath("/TestSystem/DoesNotExist"))
-
-        report = validate_reference_semantics(model, db_and_scope)
-
-        assert [error.message for error in report.errors] == [
-            "reference '/TestSystem/DoesNotExist' does not resolve to a valid object from scope '/TestSystem'",
-        ]
-
-    def test_validate_semantics_rejects_non_parameter_target(
-        self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-    ) -> None:
-        """validate_semantics should fail when the target is not a Parameter."""
-        model = xtce.ParameterRef(ref=XtcePath("/TestSystem/IntParamType1"))
-
-        report = validate_reference_semantics(model, db_and_scope)
-
-        assert [error.message for error in report.errors] == [
-            "reference '/TestSystem/IntParamType1' resolved to a 'IntegerParameter' type, but a 'Parameter' type was expected",
-        ]
+        assert xtce.ParameterRef.from_xsdata(model.to_xsdata(version), version) == model
 
 
-class TestOutputParameterRef:
-    """Test OutputParameterRef model."""
+class TestOutputParameterRef(VersionedModelTestMixin[xtce.OutputParameterRef]):
+    """Test `xtce.OutputParameterRef`."""
 
-    @pytest.mark.parametrize(
-        "valid_ref",
-        [
-            "SimpleSat",
-            "/SimpleSat/Bus/BatteryVoltage",
-            XtcePath("/SimpleSat/Bus/BatteryVoltage"),
-            XtcePath("../Bus/BatteryVoltage"),
-        ],
-    )
-    def test_accepts_valid_output_parameter_references(
-        self,
-        valid_ref: str | XtcePath,
-    ) -> None:
-        """Valid output parameter reference values should be accepted."""
-        model = xtce.OutputParameterRef(ref=valid_ref)  # type: ignore[arg-type]
-
-        assert model.ref == valid_ref
-
-    @pytest.mark.parametrize("output_name", [None, "BatteryVoltageOut"])
-    def test_accepts_optional_output_name(self, output_name: str | None) -> None:
-        """output_name should support both omitted and explicit values."""
-        model = xtce.OutputParameterRef(
-            ref=XtcePath("/SimpleSat/Bus/BatteryVoltage"),
-            output_name=output_name,
+    def _make_model(self) -> xtce.OutputParameterRef:
+        """Build an output reference with a friendly name."""
+        return xtce.OutputParameterRef(
+            ref=XtcePath("/System/Voltage"), output_name="VoltageOutput"
         )
 
-        assert model.output_name == output_name
-
-    @pytest.mark.parametrize(
-        "invalid_ref",
-        [
-            ".",
-            "..",
-            "...",
-            "/",
-            "\t",
-        ],
-    )
-    def test_rejects_invalid_output_parameter_references(
-        self,
-        invalid_ref: str,
-    ) -> None:
-        """Malformed output parameter references should fail validation."""
-        with pytest.raises(ValidationError):
-            xtce.OutputParameterRef(ref=XtcePath(invalid_ref))
-
-    @pytest.mark.parametrize(
-        ("version", "raw_obj"),
-        [
-            (
-                XtceVersion.V1_2,
-                xtce_1_2.OutputParameterRefType(
-                    parameter_ref="/SimpleSat/Bus/Voltage",
-                    output_name="OutVoltage",
-                ),
-            ),
-            (
-                XtceVersion.V1_3,
-                xtce_1_3.OutputParameterRefType(
-                    parameter_ref="/SimpleSat/Bus/Voltage",
-                    output_name="OutVoltage",
-                ),
-            ),
-        ],
-    )
-    def test_from_xsdata_for_supported_versions(
-        self,
-        version: XtceVersion,
-        raw_obj: object,
-    ) -> None:
-        """from_xsdata should map supported versions to OutputParameterRef."""
-        model = xtce.OutputParameterRef.from_xsdata(raw_obj, version)
-
-        assert isinstance(model, xtce.OutputParameterRef)
-        assert model.ref == "/SimpleSat/Bus/Voltage"
-        assert model.output_name == "OutVoltage"
-
-    def test_from_xsdata_v1_1(self) -> None:
-        """v1.1 should map to OutputParameterRef via the nested OutputSet type."""
-        model = xtce.OutputParameterRef.from_xsdata(
-            xtce_1_1.InputOutputAlgorithmType.OutputSet.OutputParameterRef(
-                parameter_ref="/SimpleSat/Bus/Voltage",
-                output_name="OutVoltage",
-            ),
-            XtceVersion.V1_1,
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the corresponding version-specific output reference."""
+        module = VERSION_MODULES[version]
+        raw_type = (
+            module.InputOutputAlgorithmType.OutputSet.OutputParameterRef
+            if version is XtceVersion.V1_1
+            else module.OutputParameterRefType
         )
+        return raw_type(parameter_ref="/System/Voltage", output_name="VoltageOutput")
 
-        assert isinstance(model, xtce.OutputParameterRef)
-        assert model.ref == "/SimpleSat/Bus/Voltage"
-        assert model.output_name == "OutVoltage"
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_from_xsdata(self, version: XtceVersion) -> None:
+        """Import the path and output name from each version."""
+        self._assert_from_xsdata(version)
 
-    @pytest.mark.parametrize(
-        ("version", "expected_type"),
-        [
-            (XtceVersion.V1_2, xtce_1_2.OutputParameterRefType),
-            (XtceVersion.V1_3, xtce_1_3.OutputParameterRefType),
-        ],
-    )
-    def test_to_xsdata_for_supported_versions(
-        self,
-        version: XtceVersion,
-        expected_type: type,
-    ) -> None:
-        """to_xsdata should return the expected supported output reference type."""
-        model = xtce.OutputParameterRef(
-            ref=XtcePath("/SimpleSat/Bus/Voltage"),
-            output_name="OutVoltage",
-        )
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_to_xsdata(self, version: XtceVersion) -> None:
+        """Export the path and output name to each version."""
+        self._assert_to_xsdata(version)
 
-        raw_obj = model.to_xsdata(version)
+    def test_defaults_output_name(self) -> None:
+        """Default an omitted output name to `None`."""
+        assert xtce.OutputParameterRef(ref=XtcePath("Voltage")).output_name is None
 
-        assert isinstance(raw_obj, expected_type)
-        assert raw_obj.parameter_ref == "/SimpleSat/Bus/Voltage"
-        assert raw_obj.output_name == "OutVoltage"
+    def test_json_schema_inherits_reference_pattern_and_examples(self) -> None:
+        """Expose the inherited reference pattern and examples in the schema."""
+        ref = xtce.OutputParameterRef.model_json_schema()["properties"]["ref"]
 
-    def test_to_xsdata_v1_1(self) -> None:
-        """v1.1 export should return the nested OutputSet.OutputParameterRef type."""
-        model = xtce.OutputParameterRef(
-            ref=XtcePath("/SimpleSat/Bus/Voltage"),
-            output_name="OutVoltage",
-        )
-
-        raw_obj = model.to_xsdata(XtceVersion.V1_1)
-
-        assert isinstance(
-            raw_obj, xtce_1_1.InputOutputAlgorithmType.OutputSet.OutputParameterRef
-        )
-        assert raw_obj.parameter_ref == "/SimpleSat/Bus/Voltage"
-        assert raw_obj.output_name == "OutVoltage"
-
-    @pytest.mark.parametrize("version", [XtceVersion.V1_2, XtceVersion.V1_3])
-    def test_round_trip_through_xsdata_preserves_fields(
-        self,
-        version: XtceVersion,
-    ) -> None:
-        """Round-trip conversion should preserve ref and output_name."""
-        original = xtce.OutputParameterRef(
-            ref=XtcePath("/SimpleSat/Bus/Voltage"),
-            output_name="OutVoltage",
-        )
-
-        round_tripped = xtce.OutputParameterRef.from_xsdata(
-            original.to_xsdata(version),
-            version,
-        )
-
-        assert round_tripped == original
-
-    def test_json_schema_exposes_pattern_and_examples(self) -> None:
-        """Schema should include pattern and examples inherited from ParameterRef."""
-        schema = xtce.OutputParameterRef.model_json_schema()
-
-        assert schema["properties"]["ref"]["pattern"] == EXPD_NAME_REF_W_PATH
-        assert schema["properties"]["ref"]["examples"] == [
+        assert ref["pattern"] == EXPD_NAME_REF_W_PATH
+        assert ref["examples"] == [
             "/ConkSat/Bus/BatteryVoltage",
             "../Bus/BatteryVoltage",
             "../Payload/Camera/ExposureTime",
         ]
 
-    def test_validate_semantics_accepts_resolvable_parameter(
-        self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-    ) -> None:
-        """validate_semantics should pass for a resolvable Parameter target."""
-        db, scope = db_and_scope
-        model = xtce.OutputParameterRef(ref=XtcePath("/TestSystem/TestParam1"))
-
-        report = ValidationReport[XtceSemanticError](title="Semantic Validation")
-        model._validate_semantics(report, db.registry, scope)
-
-        assert report.is_valid
-
-    @pytest.mark.parametrize(
-        "bad_ref",
-        [
-            "/TestSystem/TestArray[2]",
-            "/TestSystem/Agg.field",
-        ],
-    )
-    def test_validate_semantics_rejects_array_or_aggregate_references(
-        self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-        bad_ref: str,
-    ) -> None:
-        """validate_semantics should reject array and aggregate references."""
-        model = xtce.OutputParameterRef(ref=XtcePath(bad_ref))
-
-        report = validate_reference_semantics(model, db_and_scope)
-
-        assert [error.message for error in report.errors] == [
-            f"reference '{bad_ref}' contains an array index or aggregate member, but an OutputParameterRef must reference a parameter only",
-            f"reference '{bad_ref}' does not resolve to a valid object from scope '/TestSystem'",
-        ]
-
-    def test_validate_semantics_rejects_unresolvable_reference(
-        self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-    ) -> None:
-        """validate_semantics should fail when the reference does not resolve."""
-        model = xtce.OutputParameterRef(ref=XtcePath("/TestSystem/DoesNotExist"))
-
-        report = validate_reference_semantics(model, db_and_scope)
-
-        assert [error.message for error in report.errors] == [
-            "reference '/TestSystem/DoesNotExist' does not resolve to a valid object from scope '/TestSystem'",
-        ]
-
-    def test_validate_semantics_rejects_non_parameter_target(
-        self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-    ) -> None:
-        """validate_semantics should fail when the target is not a Parameter."""
-        model = xtce.OutputParameterRef(ref=XtcePath("/TestSystem/IntParamType1"))
-
-        report = validate_reference_semantics(model, db_and_scope)
-
-        assert [error.message for error in report.errors] == [
-            "reference '/TestSystem/IntParamType1' resolved to a 'IntegerParameter' type, but a 'Parameter' type was expected",
-        ]
-
-
-class TestParameterInstanceRef:
-    """Test ParameterInstanceRef model."""
-
-    def test_accepts_fields(self) -> None:
-        """Parameter instance references should accept all explicit fields."""
-        model = xtce.ParameterInstanceRef(
-            ref=XtcePath("/SimpleSat/Bus/BatteryVoltage"),
-            instance=-1,
-            use_calibrated_value=False,
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    @pytest.mark.parametrize("output_name", [None, "VoltageOutput"])
+    def test_round_trip(self, version: XtceVersion, output_name: str | None) -> None:
+        """Preserve an absent or populated output name through each version."""
+        model = xtce.OutputParameterRef(
+            ref=XtcePath("/System/Voltage"), output_name=output_name
         )
 
-        assert model.ref == "/SimpleSat/Bus/BatteryVoltage"
-        assert model.instance == -1
-        assert model.use_calibrated_value is False
-
-    @pytest.mark.parametrize(
-        ("version", "raw_obj"),
-        [
-            (
-                XtceVersion.V1_1,
-                xtce_1_1.ParameterInstanceRefType(
-                    parameter_ref="/SimpleSat/Bus/Voltage",
-                    instance=1,
-                    use_calibrated_value=False,
-                ),
-            ),
-            (
-                XtceVersion.V1_2,
-                xtce_1_2.ParameterInstanceRefType(
-                    parameter_ref="/SimpleSat/Bus/Voltage",
-                    instance=1,
-                    use_calibrated_value=False,
-                ),
-            ),
-            (
-                XtceVersion.V1_3,
-                xtce_1_3.ParameterInstanceRefType(
-                    parameter_ref="/SimpleSat/Bus/Voltage",
-                    instance=1,
-                    use_calibrated_value=False,
-                ),
-            ),
-        ],
-    )
-    def test_from_xsdata_for_each_version(
-        self,
-        version: XtceVersion,
-        raw_obj: object,
-    ) -> None:
-        """from_xsdata should map versioned parameter instance references."""
-        model = xtce.ParameterInstanceRef.from_xsdata(raw_obj, version)
-
-        assert isinstance(model, xtce.ParameterInstanceRef)
-        assert model.ref == "/SimpleSat/Bus/Voltage"
-        assert model.instance == 1
-        assert model.use_calibrated_value is False
-
-    @pytest.mark.parametrize(
-        ("version", "expected_type"),
-        [
-            (XtceVersion.V1_1, xtce_1_1.ParameterInstanceRefType),
-            (XtceVersion.V1_2, xtce_1_2.ParameterInstanceRefType),
-            (XtceVersion.V1_3, xtce_1_3.ParameterInstanceRefType),
-        ],
-    )
-    def test_to_xsdata_for_each_version(
-        self,
-        version: XtceVersion,
-        expected_type: type,
-    ) -> None:
-        """to_xsdata should return the expected versioned parameter instance type."""
-        model = xtce.ParameterInstanceRef(
-            ref=XtcePath("/SimpleSat/Bus/Voltage"),
-            instance=-2,
-            use_calibrated_value=True,
+        assert (
+            xtce.OutputParameterRef.from_xsdata(model.to_xsdata(version), version)
+            == model
         )
 
-        raw_obj = model.to_xsdata(version)
 
-        assert isinstance(raw_obj, expected_type)
-        assert raw_obj.parameter_ref == "/SimpleSat/Bus/Voltage"
-        assert raw_obj.instance == -2
-        assert raw_obj.use_calibrated_value is True
+class TestParameterInstanceRef(VersionedModelTestMixin[xtce.ParameterInstanceRef]):
+    """Test `xtce.ParameterInstanceRef`."""
 
-    @pytest.mark.parametrize(
-        "version",
-        [XtceVersion.V1_1, XtceVersion.V1_2, XtceVersion.V1_3],
-    )
-    def test_round_trip_through_xsdata_preserves_fields(
-        self,
-        version: XtceVersion,
-    ) -> None:
-        """Round-trip conversion should preserve all fields."""
-        original = xtce.ParameterInstanceRef(
-            ref=XtcePath("/SimpleSat/Bus/Voltage"),
-            instance=3,
-            use_calibrated_value=False,
+    def _make_model(self) -> xtce.ParameterInstanceRef:
+        """Build a parameter instance reference with non-default fields."""
+        return xtce.ParameterInstanceRef(
+            ref=XtcePath("/System/Voltage"), instance=-2, use_calibrated_value=False
         )
 
-        round_tripped = xtce.ParameterInstanceRef.from_xsdata(
-            original.to_xsdata(version),
-            version,
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the corresponding raw parameter instance reference."""
+        return VERSION_MODULES[version].ParameterInstanceRefType(
+            parameter_ref="/System/Voltage", instance=-2, use_calibrated_value=False
         )
 
-        assert round_tripped == original
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_from_xsdata(self, version: XtceVersion) -> None:
+        """Import all parameter instance fields from each version."""
+        self._assert_from_xsdata(version)
 
-    def test_validate_semantics_todo(self) -> None:
-        """TODO: add semantic tests when ParameterInstanceRef.validate_semantics is implemented."""
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_to_xsdata(self, version: XtceVersion) -> None:
+        """Export all parameter instance fields to each version."""
+        self._assert_to_xsdata(version)
 
+    def test_defaults(self) -> None:
+        """Default to the current calibrated instance."""
+        model = xtce.ParameterInstanceRef(ref=XtcePath("Voltage"))
 
-class TestArgumentInstanceRef:
-    """Test ArgumentInstanceRef model."""
+        assert model.instance == 0
+        assert model.use_calibrated_value is True
 
-    @pytest.mark.parametrize(
-        "valid_ref",
-        [
-            "Arg1",
-            "CommandArg",
-            "payload_arg_12",
-        ],
-    )
-    def test_accepts_valid_argument_references(self, valid_ref: str) -> None:
-        """Valid argument names should be accepted."""
-        model = xtce.ArgumentInstanceRef(ref=valid_ref)
-
-        assert model.ref == valid_ref
-
-    @pytest.mark.parametrize(
-        "invalid_ref",
-        [
-            ".",
-            "..",
-            "/",
-            ":",
-            "\t",
-        ],
-    )
-    def test_rejects_invalid_argument_references(self, invalid_ref: str) -> None:
-        """Malformed argument names should fail validation."""
-        with pytest.raises(ValidationError):
-            xtce.ArgumentInstanceRef(ref=invalid_ref)
-
-    @pytest.mark.parametrize(
-        ("version", "raw_obj"),
-        [
-            (
-                XtceVersion.V1_2,
-                xtce_1_2.ArgumentInstanceRefType(
-                    argument_ref="Arg1",
-                    use_calibrated_value=False,
-                ),
-            ),
-            (
-                XtceVersion.V1_3,
-                xtce_1_3.ArgumentInstanceRefType(
-                    argument_ref="Arg1",
-                    use_calibrated_value=False,
-                ),
-            ),
-        ],
-    )
-    def test_from_xsdata_for_supported_versions(
-        self,
-        version: XtceVersion,
-        raw_obj: object,
-    ) -> None:
-        """from_xsdata should map supported versions to ArgumentInstanceRef."""
-        model = xtce.ArgumentInstanceRef.from_xsdata(raw_obj, version)
-
-        assert isinstance(model, xtce.ArgumentInstanceRef)
-        assert model.ref == "Arg1"
-        assert model.use_calibrated_value is False
-
-    def test_from_xsdata_rejects_v1_1(self) -> None:
-        """v1.1 does not support ArgumentInstanceRef."""
-        with pytest.raises(XtceUnsupportedError):
-            xtce.ArgumentInstanceRef.from_xsdata(
-                xtce_1_2.ArgumentInstanceRefType(
-                    argument_ref="Arg1",
-                    use_calibrated_value=True,
-                ),
-                XtceVersion.V1_1,
-            )
-
-    @pytest.mark.parametrize(
-        ("version", "expected_type"),
-        [
-            (XtceVersion.V1_2, xtce_1_2.ArgumentInstanceRefType),
-            (XtceVersion.V1_3, xtce_1_3.ArgumentInstanceRefType),
-        ],
-    )
-    def test_to_xsdata_for_supported_versions(
-        self,
-        version: XtceVersion,
-        expected_type: type,
-    ) -> None:
-        """to_xsdata should return the expected supported argument reference type."""
-        model = xtce.ArgumentInstanceRef(ref="Arg1", use_calibrated_value=False)
-
-        raw_obj = model.to_xsdata(version)
-
-        assert isinstance(raw_obj, expected_type)
-        assert raw_obj.argument_ref == "Arg1"
-        assert raw_obj.use_calibrated_value is False
-
-    def test_to_xsdata_rejects_v1_1(self) -> None:
-        """v1.1 export should fail for ArgumentInstanceRef."""
-        model = xtce.ArgumentInstanceRef(ref="Arg1", use_calibrated_value=True)
-
-        with pytest.raises(XtceUnsupportedError):
-            model.to_xsdata(XtceVersion.V1_1)
-
-    @pytest.mark.parametrize("version", [XtceVersion.V1_2, XtceVersion.V1_3])
-    def test_round_trip_through_xsdata_preserves_fields(
-        self,
-        version: XtceVersion,
-    ) -> None:
-        """Round-trip conversion should preserve argument instance fields."""
-        original = xtce.ArgumentInstanceRef(ref="Arg1", use_calibrated_value=False)
-
-        round_tripped = xtce.ArgumentInstanceRef.from_xsdata(
-            original.to_xsdata(version),
-            version,
+    @pytest.mark.parametrize("instance", [-1, 0, 1])
+    def test_accepts_past_current_and_future_instances(self, instance: int) -> None:
+        """Accept negative, zero, and positive instance offsets."""
+        assert (
+            xtce.ParameterInstanceRef(
+                ref=XtcePath("Voltage"), instance=instance
+            ).instance
+            == instance
         )
 
-        assert round_tripped == original
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_round_trip(self, version: XtceVersion) -> None:
+        """Preserve the reference and instance fields through each version."""
+        model = self._make_model()
+
+        assert (
+            xtce.ParameterInstanceRef.from_xsdata(model.to_xsdata(version), version)
+            == model
+        )
+
+
+class TestArgumentInstanceRef(VersionedModelTestMixin[xtce.ArgumentInstanceRef]):
+    """Test `xtce.ArgumentInstanceRef`."""
+
+    def _make_model(self) -> xtce.ArgumentInstanceRef:
+        """Build an argument reference using a raw value."""
+        return xtce.ArgumentInstanceRef(ref="CommandArg", use_calibrated_value=False)
+
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the corresponding raw argument reference."""
+        return VERSION_MODULES[version].ArgumentInstanceRefType(
+            argument_ref="CommandArg", use_calibrated_value=False
+        )
+
+    @pytest.mark.parametrize("version", XtceTestVersions.POST_V1_1)
+    def test_from_xsdata(self, version: XtceVersion) -> None:
+        """Import the argument reference from each supported version."""
+        self._assert_from_xsdata(version)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.POST_V1_1)
+    def test_to_xsdata(self, version: XtceVersion) -> None:
+        """Export the argument reference to each supported version."""
+        self._assert_to_xsdata(version)
+
+    @pytest.mark.parametrize(
+        "ref", ["Arg1", "CommandArg", "payload_arg_12", "Arg[2].member"]
+    )
+    def test_accepts_valid_argument_references(self, ref: str) -> None:
+        """Accept names and expanded argument references."""
+        assert xtce.ArgumentInstanceRef(ref=ref).ref == ref
+
+    @pytest.mark.parametrize(
+        "ref", ["", ".", "..", "/", ":", "\t", "path/arg", "/Arg", "Arg:", "Arg[abc]"]
+    )
+    def test_rejects_invalid_argument_references(self, ref: str) -> None:
+        """Reject malformed or path-qualified argument references."""
+        with pytest.raises(ValidationError) as error:
+            xtce.ArgumentInstanceRef(ref=ref)
+
+        assert error.value.errors()[0]["loc"] == ("ref",)
+        assert error.value.errors()[0]["type"] == "string_pattern_mismatch"
+
+    def test_requires_reference(self) -> None:
+        """Require an argument reference."""
+        with pytest.raises(ValidationError) as error:
+            xtce.ArgumentInstanceRef()  # type: ignore[reportCallIssue]
+
+        assert error.value.errors()[0]["loc"] == ("ref",)
+        assert error.value.errors()[0]["type"] == "missing"
+
+    def test_defaults_to_calibrated_value(self) -> None:
+        """Default to the calibrated argument value."""
+        assert xtce.ArgumentInstanceRef(ref="Arg1").use_calibrated_value is True
 
     def test_json_schema_exposes_pattern(self) -> None:
-        """Schema should include the argument-name regex pattern."""
-        schema = xtce.ArgumentInstanceRef.model_json_schema()
+        """Expose the argument-reference pattern in the schema."""
+        ref = xtce.ArgumentInstanceRef.model_json_schema()["properties"]["ref"]
 
-        assert schema["properties"]["ref"]["pattern"] == EXPD_NAME_REF_NO_PATH
+        assert ref["pattern"] == rf"^{EXPD_NAME_REF_NO_PATH}$"
 
-    def test_validate_semantics_todo(self) -> None:
-        """TODO: add semantic tests when ArgumentInstanceRef.validate_semantics is implemented."""
+    def test_from_xsdata_rejects_v1_1(self) -> None:
+        """Reject importing an argument reference as XTCE 1.1."""
+        raw = xtce_1_2.ArgumentInstanceRefType(argument_ref="Arg1")
+
+        with pytest.raises(XtceUnsupportedError):
+            xtce.ArgumentInstanceRef.from_xsdata(raw, XtceVersion.V1_1)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.POST_V1_1)
+    def test_from_xsdata_rejects_path_qualified_argument(
+        self, version: XtceVersion
+    ) -> None:
+        """Reject a path-qualified argument reference when importing."""
+        raw = VERSION_MODULES[version].ArgumentInstanceRefType(argument_ref="path/arg")
+
+        with pytest.raises(ValidationError) as error:
+            xtce.ArgumentInstanceRef.from_xsdata(raw, version)
+
+        assert error.value.errors()[0]["loc"] == ("ref",)
+        assert error.value.errors()[0]["type"] == "string_pattern_mismatch"
+
+    def test_to_xsdata_rejects_v1_1(self) -> None:
+        """Reject exporting an argument reference as XTCE 1.1."""
+        with pytest.raises(XtceUnsupportedError):
+            self._make_model().to_xsdata(XtceVersion.V1_1)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.POST_V1_1)
+    def test_round_trip(self, version: XtceVersion) -> None:
+        """Preserve the argument reference through supported versions."""
+        model = self._make_model()
+
+        assert (
+            xtce.ArgumentInstanceRef.from_xsdata(model.to_xsdata(version), version)
+            == model
+        )
 
 
-class TestInputParameterInstanceRef:
-    """Test InputParameterInstanceRef model."""
+class TestInputParameterInstanceRef(
+    VersionedModelTestMixin[xtce.InputParameterInstanceRef]
+):
+    """Test `xtce.InputParameterInstanceRef`."""
 
-    def test_accepts_fields(self) -> None:
-        """Input parameter instance references should accept optional input_name."""
+    def _make_model(self) -> xtce.InputParameterInstanceRef:
+        """Build an input reference with non-default instance fields."""
+        return xtce.InputParameterInstanceRef(
+            ref=XtcePath("/System/Voltage"),
+            instance=-1,
+            use_calibrated_value=False,
+            input_name="VoltageInput",
+        )
+
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the corresponding version-specific input reference."""
+        module = VERSION_MODULES[version]
+        raw_type = (
+            module.InputAlgorithmType.InputSet.ParameterInstanceRef
+            if version is XtceVersion.V1_1
+            else module.InputParameterInstanceRefType
+        )
+        return raw_type(
+            parameter_ref="/System/Voltage",
+            instance=-1,
+            use_calibrated_value=False,
+            input_name="VoltageInput",
+        )
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_from_xsdata(self, version: XtceVersion) -> None:
+        """Import all input reference fields from each version."""
+        self._assert_from_xsdata(version)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_to_xsdata(self, version: XtceVersion) -> None:
+        """Export all input reference fields to each version."""
+        self._assert_to_xsdata(version)
+
+    def test_defaults_input_name(self) -> None:
+        """Default an omitted input name to `None`."""
+        assert (
+            xtce.InputParameterInstanceRef(ref=XtcePath("Voltage")).input_name is None
+        )
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    @pytest.mark.parametrize("input_name", [None, "VoltageInput"])
+    def test_round_trip(self, version: XtceVersion, input_name: str | None) -> None:
+        """Preserve an absent or populated input name through each version."""
         model = xtce.InputParameterInstanceRef(
-            ref=XtcePath("/SimpleSat/Bus/BatteryVoltage"),
-            input_name="InVoltage",
+            ref=XtcePath("/System/Voltage"), input_name=input_name
         )
 
-        assert model.ref == "/SimpleSat/Bus/BatteryVoltage"
-        assert model.input_name == "InVoltage"
+        assert (
+            xtce.InputParameterInstanceRef.from_xsdata(
+                model.to_xsdata(version), version
+            )
+            == model
+        )
+
+
+class TestContainerRef(VersionedModelTestMixin[xtce.ContainerRef]):
+    """Test `xtce.ContainerRef`."""
+
+    def _make_model(self) -> xtce.ContainerRef:
+        """Build a container reference."""
+        return xtce.ContainerRef(ref=XtcePath("/System/Container"))
+
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the corresponding raw container reference."""
+        return VERSION_MODULES[version].ContainerRefType(
+            container_ref="/System/Container"
+        )
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_from_xsdata(self, version: XtceVersion) -> None:
+        """Import a container reference from each version."""
+        self._assert_from_xsdata(version)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_to_xsdata(self, version: XtceVersion) -> None:
+        """Export a container reference to each version."""
+        self._assert_to_xsdata(version)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_round_trip(self, version: XtceVersion) -> None:
+        """Preserve the container path through each version."""
+        model = self._make_model()
+
+        assert xtce.ContainerRef.from_xsdata(model.to_xsdata(version), version) == model
+
+
+class TestServiceRef(VersionedModelTestMixin[xtce.ServiceRef]):
+    """Test `xtce.ServiceRef`."""
+
+    def _make_model(self) -> xtce.ServiceRef:
+        """Build a service reference."""
+        return xtce.ServiceRef(ref=XtcePath("/System/Service"))
+
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the corresponding raw service reference."""
+        return VERSION_MODULES[version].ServiceRefType(service_ref="/System/Service")
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_from_xsdata(self, version: XtceVersion) -> None:
+        """Import a service reference from each version."""
+        self._assert_from_xsdata(version)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_to_xsdata(self, version: XtceVersion) -> None:
+        """Export a service reference to each version."""
+        self._assert_to_xsdata(version)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_round_trip(self, version: XtceVersion) -> None:
+        """Preserve the service path through each version."""
+        model = self._make_model()
+
+        assert xtce.ServiceRef.from_xsdata(model.to_xsdata(version), version) == model
+
+    def test_accepts_resolved_service(self) -> None:
+        """Accept a registry result whose target is a service."""
+        registry = MagicMock(spec=XtceRegistry)
+        registry.resolve.return_value.target = xtce.Service(name="Service")
+
+        report = _validate_reference(self._make_model(), registry)
+
+        assert report.is_valid
+        registry.resolve.assert_called_once_with(
+            XtcePath("/System/Service"), XtcePath("/System")
+        )
+
+
+class TestStreamRef(VersionedModelTestMixin[xtce.StreamRef]):
+    """Test `xtce.StreamRef`."""
+
+    def _make_model(self) -> xtce.StreamRef:
+        """Build a stream reference."""
+        return xtce.StreamRef(ref=XtcePath("/System/Stream"))
+
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the corresponding raw stream reference."""
+        return VERSION_MODULES[version].StreamRefType(stream_ref="/System/Stream")
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_from_xsdata(self, version: XtceVersion) -> None:
+        """Import a stream reference from each version."""
+        self._assert_from_xsdata(version)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_to_xsdata(self, version: XtceVersion) -> None:
+        """Export a stream reference to each version."""
+        self._assert_to_xsdata(version)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_round_trip(self, version: XtceVersion) -> None:
+        """Preserve the stream path through each version."""
+        model = self._make_model()
+
+        assert xtce.StreamRef.from_xsdata(model.to_xsdata(version), version) == model
+
+
+class TestParameterReferenceSemantics:
+    """Test standalone and output parameter reference semantics."""
+
+    @pytest.mark.parametrize("model_type", [xtce.ParameterRef, xtce.OutputParameterRef])
+    @pytest.mark.parametrize("ref", ["/System/Parameter", "Parameter"])
+    def test_accepts_resolved_parameter(
+        self,
+        model_type: type[xtce.ParameterRef],
+        ref: str,
+        reference_registry: XtceRegistry,
+    ) -> None:
+        """Accept absolute and relative references to a parameter."""
+        report = _validate_reference(model_type(ref=XtcePath(ref)), reference_registry)
+
+        assert report.is_valid
+
+    @pytest.mark.parametrize("model_type", [xtce.ParameterRef, xtce.OutputParameterRef])
+    @pytest.mark.parametrize("ref", ["/System/Array[2]", "/System/Aggregate.member"])
+    def test_reports_expanded_and_unresolved_references(
+        self,
+        model_type: type[xtce.ParameterRef],
+        ref: str,
+        reference_registry: XtceRegistry,
+    ) -> None:
+        """Report both prohibited expanded paths and failed resolution."""
+        report = _validate_reference(model_type(ref=XtcePath(ref)), reference_registry)
+
+        assert len(report.errors) == 2
+        assert "contains an array index or aggregate member" in report.errors[0].message
+        assert "does not resolve to a valid object" in report.errors[1].message
+
+    @pytest.mark.parametrize("model_type", [xtce.ParameterRef, xtce.OutputParameterRef])
+    def test_reports_missing_target(
+        self, model_type: type[xtce.ParameterRef], reference_registry: XtceRegistry
+    ) -> None:
+        """Report an unresolvable parameter reference."""
+        report = _validate_reference(
+            model_type(ref=XtcePath("/System/Missing")), reference_registry
+        )
+
+        assert len(report.errors) == 1
+        assert "does not resolve to a valid object" in report.errors[0].message
+        assert "/System/Missing" in report.errors[0].message
+
+    @pytest.mark.parametrize("model_type", [xtce.ParameterRef, xtce.OutputParameterRef])
+    def test_reports_wrong_target_type(
+        self, model_type: type[xtce.ParameterRef], reference_registry: XtceRegistry
+    ) -> None:
+        """Report a reference that resolves to a non-parameter target."""
+        report = _validate_reference(
+            model_type(ref=XtcePath("/System/Container")), reference_registry
+        )
+
+        assert len(report.errors) == 1
+        assert "'SequenceContainer' type" in report.errors[0].message
+        assert "'Parameter' type was expected" in report.errors[0].message
+
+
+class TestSimpleReferencePaths:
+    """Test path validation shared by container, service, and stream references."""
 
     @pytest.mark.parametrize(
-        ("version", "raw_obj"),
+        "model_type", [xtce.ContainerRef, xtce.ServiceRef, xtce.StreamRef]
+    )
+    @pytest.mark.parametrize("ref", ["Item", "/System/Item", "../Other/Item"])
+    def test_accepts_valid_paths(
+        self,
+        model_type: type[xtce.ContainerRef | xtce.ServiceRef | xtce.StreamRef],
+        ref: str,
+    ) -> None:
+        """Accept simple absolute and relative paths."""
+        model = model_type(ref=XtcePath(ref))
+
+        assert model.ref == XtcePath(ref)
+
+    @pytest.mark.parametrize(
+        "model_type", [xtce.ContainerRef, xtce.ServiceRef, xtce.StreamRef]
+    )
+    @pytest.mark.parametrize(
+        "ref", [".", "..", "...", "/", "\t", "Array[2]", "Agg.member"]
+    )
+    def test_rejects_invalid_paths(
+        self,
+        model_type: type[xtce.ContainerRef | xtce.ServiceRef | xtce.StreamRef],
+        ref: str,
+    ) -> None:
+        """Reject malformed paths and expanded array or aggregate references."""
+        with pytest.raises(ValidationError) as error:
+            model_type(ref=XtcePath(ref))
+
+        assert error.value.errors()[0]["loc"] == ("ref",)
+
+    @pytest.mark.parametrize(
+        ("model_type", "examples"),
         [
             (
-                XtceVersion.V1_2,
-                xtce_1_2.InputParameterInstanceRefType(
-                    parameter_ref="/SimpleSat/Bus/Voltage",
-                    input_name="InVoltage",
-                ),
+                xtce.ContainerRef,
+                [
+                    "/Telemetry/Power/PowerStatus",
+                    "../Thermal/ThermalStatus",
+                    "Command/ExecutionReport",
+                ],
             ),
             (
-                XtceVersion.V1_3,
-                xtce_1_3.InputParameterInstanceRefType(
-                    parameter_ref="/SimpleSat/Bus/Voltage",
-                    input_name="InVoltage",
-                ),
+                xtce.ServiceRef,
+                ["/ConkSat/PowerService", "../ThermalService", "CommandService"],
+            ),
+            (
+                xtce.StreamRef,
+                ["/ConkSat/PowerStream", "../ThermalStream", "CommandStream"],
             ),
         ],
     )
-    def test_from_xsdata_for_supported_versions(
+    def test_json_schema_exposes_pattern_and_examples(
         self,
-        version: XtceVersion,
-        raw_obj: object,
+        model_type: type[xtce.ContainerRef | xtce.ServiceRef | xtce.StreamRef],
+        examples: list[str],
     ) -> None:
-        """from_xsdata should map supported versions to InputParameterInstanceRef."""
-        model = xtce.InputParameterInstanceRef.from_xsdata(raw_obj, version)
+        """Expose the appropriate simple-reference pattern and examples."""
+        ref = model_type.model_json_schema()["properties"]["ref"]
 
-        assert isinstance(model, xtce.InputParameterInstanceRef)
-        assert model.ref == "/SimpleSat/Bus/Voltage"
-        assert model.input_name == "InVoltage"
+        assert ref["pattern"] == NAME_REF_W_PATH
+        assert ref["examples"] == examples
 
-    def test_from_xsdata_v1_1(self) -> None:
-        """v1.1 should map to InputParameterInstanceRef via the nested InputSet type."""
-        model = xtce.InputParameterInstanceRef.from_xsdata(
-            xtce_1_1.InputAlgorithmType.InputSet.ParameterInstanceRef(
-                parameter_ref="/SimpleSat/Bus/Voltage",
-                input_name="InVoltage",
-            ),
-            XtceVersion.V1_1,
-        )
 
-        assert isinstance(model, xtce.InputParameterInstanceRef)
-        assert model.ref == "/SimpleSat/Bus/Voltage"
-        assert model.input_name == "InVoltage"
+class TestSimpleReferenceSemantics:
+    """Test container, service, and stream reference semantics."""
 
     @pytest.mark.parametrize(
-        ("version", "expected_type"),
+        ("model_type", "ref"),
         [
-            (XtceVersion.V1_2, xtce_1_2.InputParameterInstanceRefType),
-            (XtceVersion.V1_3, xtce_1_3.InputParameterInstanceRefType),
+            (xtce.ContainerRef, "/System/Container"),
+            (xtce.StreamRef, "/System/Stream"),
         ],
     )
-    def test_to_xsdata_for_supported_versions(
+    def test_accepts_resolved_target(
         self,
-        version: XtceVersion,
-        expected_type: type,
+        model_type: type[xtce.ContainerRef | xtce.StreamRef],
+        ref: str,
+        reference_registry: XtceRegistry,
     ) -> None:
-        """to_xsdata should return the expected supported input reference type."""
-        model = xtce.InputParameterInstanceRef(
-            ref=XtcePath("/SimpleSat/Bus/Voltage"),
-            input_name="InVoltage",
-        )
-
-        raw_obj = model.to_xsdata(version)
-
-        assert isinstance(raw_obj, expected_type)
-        assert raw_obj.parameter_ref == "/SimpleSat/Bus/Voltage"
-        assert raw_obj.input_name == "InVoltage"
-
-    def test_to_xsdata_v1_1(self) -> None:
-        """v1.1 export should return the nested InputSet.ParameterInstanceRef type."""
-        model = xtce.InputParameterInstanceRef(
-            ref=XtcePath("/SimpleSat/Bus/Voltage"),
-            input_name="InVoltage",
-        )
-
-        raw_obj = model.to_xsdata(XtceVersion.V1_1)
-
-        assert isinstance(
-            raw_obj, xtce_1_1.InputAlgorithmType.InputSet.ParameterInstanceRef
-        )
-        assert raw_obj.parameter_ref == "/SimpleSat/Bus/Voltage"
-        assert raw_obj.input_name == "InVoltage"
-
-    @pytest.mark.parametrize("version", [XtceVersion.V1_2, XtceVersion.V1_3])
-    def test_round_trip_through_xsdata_preserves_fields(
-        self,
-        version: XtceVersion,
-    ) -> None:
-        """Round-trip conversion should preserve ref and input_name."""
-        original = xtce.InputParameterInstanceRef(
-            ref=XtcePath("/SimpleSat/Bus/Voltage"),
-            input_name="InVoltage",
-        )
-
-        round_tripped = xtce.InputParameterInstanceRef.from_xsdata(
-            original.to_xsdata(version),
-            version,
-        )
-
-        assert round_tripped == original
-
-    def test_validate_semantics_todo(self) -> None:
-        """TODO: add semantic tests when InputParameterInstanceRef.validate_semantics is implemented."""
-
-
-class TestContainerRef:
-    """Test ContainerRef model."""
-
-    @pytest.mark.parametrize(
-        "valid_ref",
-        [
-            "ContainerA",
-            "/Telemetry/Power/PowerStatus",
-            XtcePath("/Telemetry/Power/PowerStatus"),
-            XtcePath("../Thermal/ThermalStatus"),
-        ],
-    )
-    def test_accepts_valid_container_references(
-        self,
-        valid_ref: str | XtcePath,
-    ) -> None:
-        """Valid container references should be accepted."""
-        model = xtce.ContainerRef(ref=valid_ref)  # type: ignore[arg-type]
-
-        assert model.ref == valid_ref
-
-    @pytest.mark.parametrize("invalid_ref", [".", "..", "...", "/", "\t"])
-    def test_rejects_invalid_container_references(self, invalid_ref: str) -> None:
-        """Malformed container references should fail validation."""
-        with pytest.raises(ValidationError):
-            xtce.ContainerRef(ref=XtcePath(invalid_ref))
-
-    @pytest.mark.parametrize(
-        ("version", "raw_obj"),
-        [
-            (
-                XtceVersion.V1_1,
-                xtce_1_1.ContainerRefType(container_ref="/SimpleSat/PowerStatus"),
-            ),
-            (
-                XtceVersion.V1_2,
-                xtce_1_2.ContainerRefType(container_ref="/SimpleSat/PowerStatus"),
-            ),
-            (
-                XtceVersion.V1_3,
-                xtce_1_3.ContainerRefType(container_ref="/SimpleSat/PowerStatus"),
-            ),
-        ],
-    )
-    def test_from_xsdata_for_each_version(
-        self,
-        version: XtceVersion,
-        raw_obj: object,
-    ) -> None:
-        """from_xsdata should map versioned ContainerRefType objects."""
-        model = xtce.ContainerRef.from_xsdata(raw_obj, version)
-
-        assert isinstance(model, xtce.ContainerRef)
-        assert model.ref == "/SimpleSat/PowerStatus"
-
-    @pytest.mark.parametrize(
-        ("version", "expected_type"),
-        [
-            (XtceVersion.V1_1, xtce_1_1.ContainerRefType),
-            (XtceVersion.V1_2, xtce_1_2.ContainerRefType),
-            (XtceVersion.V1_3, xtce_1_3.ContainerRefType),
-        ],
-    )
-    def test_to_xsdata_for_each_version(
-        self,
-        version: XtceVersion,
-        expected_type: type,
-    ) -> None:
-        """to_xsdata should return the expected versioned ContainerRefType."""
-        model = xtce.ContainerRef(ref=XtcePath("/SimpleSat/PowerStatus"))
-
-        raw_obj = model.to_xsdata(version)
-
-        assert isinstance(raw_obj, expected_type)
-        assert raw_obj.container_ref == "/SimpleSat/PowerStatus"
-
-    @pytest.mark.parametrize(
-        "version",
-        [XtceVersion.V1_1, XtceVersion.V1_2, XtceVersion.V1_3],
-    )
-    def test_round_trip_through_xsdata_preserves_ref(
-        self,
-        version: XtceVersion,
-    ) -> None:
-        """Converting to xsdata and back should preserve the container ref."""
-        original = xtce.ContainerRef(ref=XtcePath("/SimpleSat/PowerStatus"))
-
-        round_tripped = xtce.ContainerRef.from_xsdata(
-            original.to_xsdata(version), version
-        )
-
-        assert round_tripped == original
-
-    def test_json_schema_exposes_pattern_and_examples(self) -> None:
-        """Schema should expose regex and examples for API/documentation tooling."""
-        schema = xtce.ContainerRef.model_json_schema()
-
-        assert schema["properties"]["ref"]["pattern"] == NAME_REF_W_PATH
-        assert schema["properties"]["ref"]["examples"] == [
-            "/Telemetry/Power/PowerStatus",
-            "../Thermal/ThermalStatus",
-            "Command/ExecutionReport",
-        ]
-
-    def test_validate_semantics_accepts_resolvable_container(
-        self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-    ) -> None:
-        """validate_semantics should pass for a resolvable SequenceContainer target."""
-        db, scope = db_and_scope
-        model = xtce.ContainerRef(ref=XtcePath("/TestSystem/TestContainer"))
-
-        report = ValidationReport[XtceSemanticError](title="Semantic Validation")
-        model._validate_semantics(report, db.registry, scope)
+        """Accept a resolved target of the expected type."""
+        report = _validate_reference(model_type(ref=XtcePath(ref)), reference_registry)
 
         assert report.is_valid
 
     @pytest.mark.parametrize(
-        "bad_ref",
-        [
-            "/TestSystem/TestArray[2]",
-            "/TestSystem/Agg.field",
-        ],
+        "model_type", [xtce.ContainerRef, xtce.ServiceRef, xtce.StreamRef]
     )
-    def test_validate_semantics_rejects_array_or_aggregate_references(
+    def test_reports_missing_target(
         self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-        bad_ref: str,
+        model_type: type[xtce.ContainerRef | xtce.ServiceRef | xtce.StreamRef],
+        reference_registry: XtceRegistry,
     ) -> None:
-        """Array and aggregate notation should fail field validation for ContainerRef."""
-        _db, _scope = db_and_scope
-
-        with pytest.raises(ValidationError):
-            xtce.ContainerRef(ref=XtcePath(bad_ref))
-
-    def test_validate_semantics_rejects_unresolvable_reference(
-        self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-    ) -> None:
-        """validate_semantics should fail when the reference does not resolve."""
-        model = xtce.ContainerRef(ref=XtcePath("/TestSystem/DoesNotExist"))
-
-        report = validate_reference_semantics(model, db_and_scope)
-
-        assert [error.message for error in report.errors] == [
-            "reference '/TestSystem/DoesNotExist' does not resolve to a valid object from scope '/TestSystem'",
-        ]
-
-    def test_validate_semantics_rejects_non_container_target(
-        self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-    ) -> None:
-        """validate_semantics should fail when the target is not a SequenceContainer."""
-        model = xtce.ContainerRef(ref=XtcePath("/TestSystem/TestParam1"))
-
-        report = validate_reference_semantics(model, db_and_scope)
-
-        assert [error.message for error in report.errors] == [
-            "reference '/TestSystem/TestParam1' resolved to a 'Parameter' type, but a 'SequenceContainer' type was expected",
-        ]
-
-
-class TestServiceRef:
-    """Test ServiceRef model."""
-
-    @pytest.mark.parametrize(
-        "valid_ref",
-        [
-            "ServiceA",
-            "/SimpleSat/PowerService",
-            XtcePath("/SimpleSat/PowerService"),
-            XtcePath("../ThermalService"),
-        ],
-    )
-    def test_accepts_valid_service_references(
-        self,
-        valid_ref: str | XtcePath,
-    ) -> None:
-        """Valid service references should be accepted."""
-        model = xtce.ServiceRef(ref=valid_ref)  # type: ignore[arg-type]
-
-        assert model.ref == valid_ref
-
-    @pytest.mark.parametrize("invalid_ref", [".", "..", "...", "/", "\t"])
-    def test_rejects_invalid_service_references(self, invalid_ref: str) -> None:
-        """Malformed service references should fail validation."""
-        with pytest.raises(ValidationError):
-            xtce.ServiceRef(ref=XtcePath(invalid_ref))
-
-    @pytest.mark.parametrize(
-        ("version", "raw_obj"),
-        [
-            (
-                XtceVersion.V1_1,
-                xtce_1_1.ServiceRefType(service_ref="/SimpleSat/PowerService"),
-            ),
-            (
-                XtceVersion.V1_2,
-                xtce_1_2.ServiceRefType(service_ref="/SimpleSat/PowerService"),
-            ),
-            (
-                XtceVersion.V1_3,
-                xtce_1_3.ServiceRefType(service_ref="/SimpleSat/PowerService"),
-            ),
-        ],
-    )
-    def test_from_xsdata_for_each_version(
-        self,
-        version: XtceVersion,
-        raw_obj: object,
-    ) -> None:
-        """from_xsdata should map versioned ServiceRefType objects."""
-        model = xtce.ServiceRef.from_xsdata(raw_obj, version)
-
-        assert isinstance(model, xtce.ServiceRef)
-        assert model.ref == "/SimpleSat/PowerService"
-
-    @pytest.mark.parametrize(
-        ("version", "expected_type"),
-        [
-            (XtceVersion.V1_1, xtce_1_1.ServiceRefType),
-            (XtceVersion.V1_2, xtce_1_2.ServiceRefType),
-            (XtceVersion.V1_3, xtce_1_3.ServiceRefType),
-        ],
-    )
-    def test_to_xsdata_for_each_version(
-        self,
-        version: XtceVersion,
-        expected_type: type,
-    ) -> None:
-        """to_xsdata should return the expected versioned ServiceRefType."""
-        model = xtce.ServiceRef(ref=XtcePath("/SimpleSat/PowerService"))
-
-        raw_obj = model.to_xsdata(version)
-
-        assert isinstance(raw_obj, expected_type)
-        assert raw_obj.service_ref == "/SimpleSat/PowerService"
-
-    @pytest.mark.parametrize(
-        "version",
-        [XtceVersion.V1_1, XtceVersion.V1_2, XtceVersion.V1_3],
-    )
-    def test_round_trip_through_xsdata_preserves_ref(
-        self,
-        version: XtceVersion,
-    ) -> None:
-        """Converting to xsdata and back should preserve the service ref."""
-        original = xtce.ServiceRef(ref=XtcePath("/SimpleSat/PowerService"))
-
-        round_tripped = xtce.ServiceRef.from_xsdata(
-            original.to_xsdata(version), version
+        """Report an unresolvable reference."""
+        report = _validate_reference(
+            model_type(ref=XtcePath("/System/Missing")), reference_registry
         )
 
-        assert round_tripped == original
-
-    def test_json_schema_exposes_pattern_and_examples(self) -> None:
-        """Schema should expose regex and examples for API/documentation tooling."""
-        schema = xtce.ServiceRef.model_json_schema()
-
-        assert schema["properties"]["ref"]["pattern"] == NAME_REF_W_PATH
-        assert schema["properties"]["ref"]["examples"] == [
-            "/ConkSat/PowerService",
-            "../ThermalService",
-            "CommandService",
-        ]
-
-    def test_validate_semantics_accepts_resolvable_service_todo(
-        self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-    ) -> None:
-        """TODO: add a passing ServiceRef semantic test once service entries are indexed in the registry."""
+        assert len(report.errors) == 1
+        assert "does not resolve to a valid object" in report.errors[0].message
+        assert "/System/Missing" in report.errors[0].message
 
     @pytest.mark.parametrize(
-        "bad_ref",
+        ("model_type", "expected_type"),
         [
-            "/TestSystem/TestArray[2]",
-            "/TestSystem/Agg.field",
+            (xtce.ContainerRef, "SequenceContainer"),
+            (xtce.ServiceRef, "Service"),
+            (xtce.StreamRef, "CustomStream"),
         ],
     )
-    def test_validate_semantics_rejects_array_or_aggregate_references(
+    def test_reports_wrong_target_type(
         self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-        bad_ref: str,
+        model_type: type[xtce.ContainerRef | xtce.ServiceRef | xtce.StreamRef],
+        expected_type: str,
+        reference_registry: XtceRegistry,
     ) -> None:
-        """Array and aggregate notation should fail field validation for ServiceRef."""
-        _db, _scope = db_and_scope
+        """Report a reference that resolves to the wrong target type."""
+        report = _validate_reference(
+            model_type(ref=XtcePath("/System/Parameter")), reference_registry
+        )
 
-        with pytest.raises(ValidationError):
-            xtce.ServiceRef(ref=XtcePath(bad_ref))
-
-    def test_validate_semantics_rejects_unresolvable_reference(
-        self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-    ) -> None:
-        """validate_semantics should fail when the reference does not resolve."""
-        model = xtce.ServiceRef(ref=XtcePath("/TestSystem/DoesNotExist"))
-
-        report = validate_reference_semantics(model, db_and_scope)
-
-        assert [error.message for error in report.errors] == [
-            "reference '/TestSystem/DoesNotExist' does not resolve to a valid object from scope '/TestSystem'",
-        ]
-
-    def test_validate_semantics_rejects_non_service_target(
-        self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-    ) -> None:
-        """validate_semantics should fail when the target is not a Service."""
-        model = xtce.ServiceRef(ref=XtcePath("/TestSystem/TestParam1"))
-
-        report = validate_reference_semantics(model, db_and_scope)
-
-        assert [error.message for error in report.errors] == [
-            "reference '/TestSystem/TestParam1' resolved to a 'Parameter' type, but a 'Service' type was expected",
-        ]
-
-
-class TestStreamRef:
-    """Test StreamRef model."""
-
-    @pytest.mark.parametrize(
-        "valid_ref",
-        [
-            "StreamA",
-            "/SimpleSat/PowerStream",
-            XtcePath("/SimpleSat/PowerStream"),
-            XtcePath("../ThermalStream"),
-        ],
-    )
-    def test_accepts_valid_stream_references(
-        self,
-        valid_ref: str | XtcePath,
-    ) -> None:
-        """Valid stream references should be accepted."""
-        model = xtce.StreamRef(ref=valid_ref)  # type: ignore[arg-type]
-
-        assert model.ref == valid_ref
-
-    @pytest.mark.parametrize("invalid_ref", [".", "..", "...", "/", "\t"])
-    def test_rejects_invalid_stream_references(self, invalid_ref: str) -> None:
-        """Malformed stream references should fail validation."""
-        with pytest.raises(ValidationError):
-            xtce.StreamRef(ref=XtcePath(invalid_ref))
-
-    @pytest.mark.parametrize(
-        ("version", "raw_obj"),
-        [
-            (
-                XtceVersion.V1_1,
-                xtce_1_1.StreamRefType(stream_ref="/SimpleSat/PowerStream"),
-            ),
-            (
-                XtceVersion.V1_2,
-                xtce_1_2.StreamRefType(stream_ref="/SimpleSat/PowerStream"),
-            ),
-            (
-                XtceVersion.V1_3,
-                xtce_1_3.StreamRefType(stream_ref="/SimpleSat/PowerStream"),
-            ),
-        ],
-    )
-    def test_from_xsdata_for_each_version(
-        self,
-        version: XtceVersion,
-        raw_obj: object,
-    ) -> None:
-        """from_xsdata should map versioned StreamRefType objects."""
-        model = xtce.StreamRef.from_xsdata(raw_obj, version)
-
-        assert isinstance(model, xtce.StreamRef)
-        assert model.ref == "/SimpleSat/PowerStream"
-
-    @pytest.mark.parametrize(
-        ("version", "expected_type"),
-        [
-            (XtceVersion.V1_1, xtce_1_1.StreamRefType),
-            (XtceVersion.V1_2, xtce_1_2.StreamRefType),
-            (XtceVersion.V1_3, xtce_1_3.StreamRefType),
-        ],
-    )
-    def test_to_xsdata_for_each_version(
-        self,
-        version: XtceVersion,
-        expected_type: type,
-    ) -> None:
-        """to_xsdata should return the expected versioned StreamRefType."""
-        model = xtce.StreamRef(ref=XtcePath("/SimpleSat/PowerStream"))
-
-        raw_obj = model.to_xsdata(version)
-
-        assert isinstance(raw_obj, expected_type)
-        assert raw_obj.stream_ref == "/SimpleSat/PowerStream"
-
-    @pytest.mark.parametrize(
-        "version",
-        [XtceVersion.V1_1, XtceVersion.V1_2, XtceVersion.V1_3],
-    )
-    def test_round_trip_through_xsdata_preserves_ref(
-        self,
-        version: XtceVersion,
-    ) -> None:
-        """Converting to xsdata and back should preserve the stream ref."""
-        original = xtce.StreamRef(ref=XtcePath("/SimpleSat/PowerStream"))
-
-        round_tripped = xtce.StreamRef.from_xsdata(original.to_xsdata(version), version)
-
-        assert round_tripped == original
-
-    def test_json_schema_exposes_pattern_and_examples(self) -> None:
-        """Schema should expose regex and examples for API/documentation tooling."""
-        schema = xtce.StreamRef.model_json_schema()
-
-        assert schema["properties"]["ref"]["pattern"] == NAME_REF_W_PATH
-        assert schema["properties"]["ref"]["examples"] == [
-            "/ConkSat/PowerStream",
-            "../ThermalStream",
-            "CommandStream",
-        ]
-
-    def test_validate_semantics_accepts_resolvable_stream_todo(
-        self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-    ) -> None:
-        """TODO: add a passing StreamRef semantic test once stream entries are indexed in the registry."""
-
-    @pytest.mark.parametrize(
-        "bad_ref",
-        [
-            "/TestSystem/TestArray[2]",
-            "/TestSystem/Agg.field",
-        ],
-    )
-    def test_validate_semantics_rejects_array_or_aggregate_references(
-        self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-        bad_ref: str,
-    ) -> None:
-        """Array and aggregate notation should fail field validation for StreamRef."""
-        _db, _scope = db_and_scope
-
-        with pytest.raises(ValidationError):
-            xtce.StreamRef(ref=XtcePath(bad_ref))
-
-    def test_validate_semantics_rejects_unresolvable_reference(
-        self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-    ) -> None:
-        """validate_semantics should fail when the reference does not resolve."""
-        model = xtce.StreamRef(ref=XtcePath("/TestSystem/DoesNotExist"))
-
-        report = validate_reference_semantics(model, db_and_scope)
-
-        assert [error.message for error in report.errors] == [
-            "reference '/TestSystem/DoesNotExist' does not resolve to a valid object from scope '/TestSystem'",
-        ]
-
-    def test_validate_semantics_rejects_non_stream_target(
-        self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-    ) -> None:
-        """validate_semantics should fail when the target is not a stream type."""
-        model = xtce.StreamRef(ref=XtcePath("/TestSystem/TestParam1"))
-
-        report = validate_reference_semantics(model, db_and_scope)
-
-        assert [error.message for error in report.errors] == [
-            "reference '/TestSystem/TestParam1' resolved to a 'Parameter' type, but a 'CustomStream', 'FixedFrameStream' or 'VariableFrameStream' type was expected",
-        ]
+        assert len(report.errors) == 1
+        assert "'Parameter' type" in report.errors[0].message
+        assert f"'{expected_type}'" in report.errors[0].message

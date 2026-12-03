@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from collections.abc import Iterable, Mapping
+from typing import Annotated, Any, cast
 
-from pydantic import AfterValidator, Field
+from pydantic import AfterValidator, BeforeValidator, Field, field_validator
 
 from xtce_lib.common.xtce_path import XtcePath, require_regex
 from xtce_lib.common.xtce_version import XtceVersion
@@ -20,6 +21,20 @@ from .reference import ContainerRef
 from .telemetry import TelemetryMetadata
 
 
+def _require_message_ref(value: Any) -> Any:
+    """Prevent other XTCE models from being coerced into message references."""
+    if isinstance(value, XtceBaseModel) and not isinstance(value, MessageRef):
+        raise ValueError("expected a message reference")
+    return value
+
+
+def _require_container_ref(value: Any) -> Any:
+    """Prevent other XTCE models from being coerced into container references."""
+    if isinstance(value, XtceBaseModel) and not isinstance(value, ContainerRef):
+        raise ValueError("expected a container reference")
+    return value
+
+
 class Header(XtceBaseModel):
     """Schema for a Header record.
 
@@ -30,9 +45,11 @@ class Header(XtceBaseModel):
     authors: list[str] = Field(
         default_factory=list,
         examples=[
-            "John Spacecraft",
-            "Jane Satellite",
-            "Cletus",
+            [
+                "John Spacecraft",
+                "Jane Satellite",
+            ],
+            ["Cletus"],
         ],
     )
     """Contains optional contact information for this document."""
@@ -40,9 +57,11 @@ class Header(XtceBaseModel):
     notes: list[str] = Field(
         default_factory=list,
         examples=[
-            "This XTCE is intended for use with CONKSAT-1.",
-            "This XTCE contains separate SpaceSystems for each subsystem.",
-            "For operator safety, do not read line 42.",
+            [
+                "This XTCE is intended for use with CONKSAT-1.",
+                "This XTCE contains separate SpaceSystems for each subsystem.",
+            ],
+            ["For operator safety, do not read line 42."],
         ],
     )
     """Contains optional technical information related to the content of this
@@ -52,9 +71,11 @@ class Header(XtceBaseModel):
     history: list[str] = Field(
         default_factory=list,
         examples=[
-            "Initial release",
-            "Removed self destruct command.",
-            "Re-added self destruct command after realizing it was actually needed.",
+            ["Initial release"],
+            [
+                "Removed self destruct command.",
+                "Re-added self destruct command after realizing it was actually needed.",
+            ],
         ],
     )
     """Contains optional evolutionary information for data contained in this
@@ -296,7 +317,31 @@ class MessageRef(XtceBaseModel):
 class Service(NameDescriptionBase):
     """Holds a set of services, logical groups of containers OR messages."""
 
-    refs: list[MessageRef] | list[ContainerRef] = Field(default_factory=list)
+    refs: (
+        list[Annotated[MessageRef, BeforeValidator(_require_message_ref)]]
+        | list[Annotated[ContainerRef, BeforeValidator(_require_container_ref)]]
+    ) = Field(default_factory=list)
+    """Message references or container references. At least one is required for export."""
+
+    @field_validator("refs", mode="before")
+    @classmethod
+    def _materialize_refs(cls, value: Any) -> Any:
+        """Allow both union alternatives to inspect one-shot iterables."""
+        if isinstance(value, Iterable) and not isinstance(value, (str, bytes, Mapping)):
+            return list(cast(Iterable[Any], value))
+        return value
+
+    def _validate_refs_for_export(self) -> None:
+        """Reject empty or heterogeneous lists, including after in-place mutation."""
+        if not self.refs:
+            raise ValueError("refs must not be empty")
+        if not (
+            all(isinstance(ref, MessageRef) for ref in self.refs)
+            or all(isinstance(ref, ContainerRef) for ref in self.refs)
+        ):
+            raise ValueError(
+                "refs must contain only message or only container references"
+            )
 
     _v1_1_type = xtce_1_1.ServiceType
     _v1_2_type = xtce_1_2.ServiceType
@@ -304,6 +349,11 @@ class Service(NameDescriptionBase):
 
     @classmethod
     def _from_v1_1_kwargs(cls, obj: xtce_1_1.ServiceType) -> dict[str, Any]:
+        if not isinstance(
+            obj.choice,
+            (xtce_1_1.ServiceType.MessageRefSet, xtce_1_1.ServiceType.ContainerRefSet),
+        ):
+            raise ValueError("invalid XTCE XML: service choice is required")
         kwargs = super()._from_v1_1_kwargs(obj)
         kwargs["refs"] = (
             [MessageRef._from_v1_1(ref) for ref in obj.choice.message_ref]
@@ -312,10 +362,16 @@ class Service(NameDescriptionBase):
             if isinstance(obj.choice, xtce_1_1.ServiceType.ContainerRefSet)
             else []
         )
+        if not kwargs["refs"]:
+            raise ValueError("invalid XTCE XML: service refs must not be empty")
         return kwargs
 
     @classmethod
     def _from_v1_2_kwargs(cls, obj: xtce_1_2.ServiceType) -> dict[str, Any]:
+        if not isinstance(
+            obj.choice, (xtce_1_2.MessageRefSetType, xtce_1_2.ContainerRefSetType)
+        ):
+            raise ValueError("invalid XTCE XML: service choice is required")
         kwargs = super()._from_v1_2_kwargs(obj)
         kwargs["refs"] = (
             [MessageRef._from_v1_2(ref) for ref in obj.choice.message_ref]
@@ -324,10 +380,16 @@ class Service(NameDescriptionBase):
             if isinstance(obj.choice, xtce_1_2.ContainerRefSetType)
             else []
         )
+        if not kwargs["refs"]:
+            raise ValueError("invalid XTCE XML: service refs must not be empty")
         return kwargs
 
     @classmethod
     def _from_v1_3_kwargs(cls, obj: xtce_1_3.ServiceType) -> dict[str, Any]:
+        if not isinstance(
+            obj.choice, (xtce_1_3.MessageRefSetType, xtce_1_3.ContainerRefSetType)
+        ):
+            raise ValueError("invalid XTCE XML: service choice is required")
         kwargs = super()._from_v1_3_kwargs(obj)
         kwargs["refs"] = (
             [MessageRef._from_v1_3(ref) for ref in obj.choice.message_ref]
@@ -336,9 +398,12 @@ class Service(NameDescriptionBase):
             if isinstance(obj.choice, xtce_1_3.ContainerRefSetType)
             else []
         )
+        if not kwargs["refs"]:
+            raise ValueError("invalid XTCE XML: service refs must not be empty")
         return kwargs
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        self._validate_refs_for_export()
         kwargs = super()._to_v1_1_kwargs(policy)
         kwargs["choice"] = (
             self._build_set(
@@ -360,6 +425,7 @@ class Service(NameDescriptionBase):
         return kwargs
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        self._validate_refs_for_export()
         kwargs = super()._to_v1_2_kwargs(policy)
         kwargs["choice"] = (
             self._build_set(
@@ -381,6 +447,7 @@ class Service(NameDescriptionBase):
         return kwargs
 
     def _to_v1_3_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        self._validate_refs_for_export()
         kwargs = super()._to_v1_3_kwargs(policy)
         kwargs["choice"] = (
             self._build_set(
@@ -415,25 +482,41 @@ class SpaceSystem(NameDescriptionBase):
     header: Header | None = None
     """The Header element contains optional descriptive information about this
     SpaceSystem or the document as a whole when specified at the root SpaceSystem.
+
+    **XTCE versions:** 1.1, 1.2, 1.3
+
     """
 
     telemetry_metadata: TelemetryMetadata = Field(default_factory=TelemetryMetadata)
     """This element contains descriptions of the telemetry created on the space
     asset/device and sent to other data consumers.
+
+    **XTCE versions:** 1.1, 1.2, 1.3
+
     """
 
     command_metadata: CommandMetadata = Field(default_factory=CommandMetadata)
     """This element contains descriptions of the commands and their associated
     constraints and verifications that can be sent to the space asset/device.
+
+    **XTCE versions:** 1.1, 1.2, 1.3
+
     """
 
     services: list[Service] = Field(default_factory=list)
-    """A logical grouping of container and/or messages."""
+    """A logical grouping of container and/or messages.
+
+    **XTCE versions:** 1.1, 1.2, 1.3
+
+    """
 
     space_systems: list["SpaceSystem"] = Field(default_factory=list)
     """Additional SpaceSystem elements may be used like namespaces to segregate portions
     of the space asset/device into convenient groupings or may be used to specialize a
     product line generic SpaceSystem to a specific asset instance.
+
+    **XTCE versions:** 1.1, 1.2, 1.3
+
     """
 
     system_type: SystemType = SystemType.UNKNOWN
@@ -442,7 +525,7 @@ class SpaceSystem(NameDescriptionBase):
     Represents what from a space enterprise this SpaceSystem element represents. See the
     individual enumeration descriptions in SystemType.
 
-    Applicable since: XTCE 1.3
+    **XTCE versions:** 1.3
 
     """
 
@@ -452,7 +535,7 @@ class SpaceSystem(NameDescriptionBase):
     )
     """Broad name for the type of asset.
 
-    Applicable since: XTCE 1.3
+    **XTCE versions:** 1.3
 
     """
 
@@ -460,10 +543,14 @@ class SpaceSystem(NameDescriptionBase):
         default=None,
         examples=["operational", "non-operational"],
     )
-    """Optional descriptive attribute for document owner convenience."""
+    """Optional descriptive attribute for document owner convenience.
+
+    **XTCE versions:** 1.1, 1.2, 1.3
+
+    """
 
     base: str | None = None
-    """Applicable since: XTCE 1.3."""
+    """**XTCE versions:** 1.2, 1.3."""
 
     def _child_scope(self, child: XtceBaseModel, scope: XtcePath) -> XtcePath:
         if isinstance(child, SpaceSystem):
@@ -476,6 +563,8 @@ class SpaceSystem(NameDescriptionBase):
 
     @classmethod
     def _from_v1_1_kwargs(cls, obj: xtce_1_1.SpaceSystemType) -> dict[str, Any]:
+        if obj.service_set is not None and not obj.service_set.service:
+            raise ValueError("invalid XTCE XML: service set must not be empty")
         kwargs = super()._from_v1_1_kwargs(obj)
         kwargs["header"] = (
             Header._from_v1_1(obj.header) if obj.header is not None else None
@@ -501,6 +590,8 @@ class SpaceSystem(NameDescriptionBase):
 
     @classmethod
     def _from_v1_2_kwargs(cls, obj: xtce_1_2.SpaceSystemType) -> dict[str, Any]:
+        if obj.service_set is not None and not obj.service_set.service:
+            raise ValueError("invalid XTCE XML: service set must not be empty")
         kwargs = super()._from_v1_2_kwargs(obj)
         kwargs["header"] = (
             Header._from_v1_2(obj.header) if obj.header is not None else None
@@ -522,10 +613,13 @@ class SpaceSystem(NameDescriptionBase):
         )
         kwargs["space_systems"] = [SpaceSystem._from_v1_2(s) for s in obj.space_system]
         kwargs["operational_status"] = obj.operational_status
+        kwargs["base"] = obj.base
         return kwargs
 
     @classmethod
     def _from_v1_3_kwargs(cls, obj: xtce_1_3.SpaceSystemType) -> dict[str, Any]:
+        if obj.service_set is not None and not obj.service_set.service:
+            raise ValueError("invalid XTCE XML: service set must not be empty")
         kwargs = super()._from_v1_3_kwargs(obj)
         kwargs["header"] = (
             Header._from_v1_3(obj.header) if obj.header is not None else None
@@ -618,14 +712,6 @@ class SpaceSystem(NameDescriptionBase):
             target_version=version,
             policy=policy,
         )
-        self._enforce_unsupported_field(
-            field_name="base",
-            current_value=self.base,
-            empty_value=None,
-            target_version=version,
-            policy=policy,
-        )
-
         kwargs = super()._to_v1_2_kwargs(policy)
         kwargs["header"] = (
             self.header._to_v1_2(policy) if self.header is not None else None
@@ -648,6 +734,7 @@ class SpaceSystem(NameDescriptionBase):
         )
         kwargs["space_system"] = [s._to_v1_2(policy) for s in self.space_systems]
         kwargs["operational_status"] = self.operational_status
+        kwargs["base"] = self.base
         return kwargs
 
     def _to_v1_3_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:

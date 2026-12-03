@@ -13,6 +13,7 @@ from xtce_lib.generated import xtce_1_1, xtce_1_2, xtce_1_3
 
 from ._base import XtceBaseModel
 from ._pattern import EXPD_NAME_REF_W_PATH, NAME_REF_W_PATH
+from ._util import uncoerce
 from .calibrator import MathOperation, ThisParameterOperand, ValueOperand
 from .common import NameDescriptionBase
 from .enum import BitOrder, ChecksumType, MathOperator, ParityForm, ReferencePoint
@@ -63,19 +64,19 @@ class Constant(XtceBaseModel):
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
         kwargs = super()._to_v1_1_kwargs(policy)
         kwargs["constant_name"] = self.constant_name
-        kwargs["value"] = self.value
+        kwargs["value"] = uncoerce(self.value)
         return kwargs
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
         kwargs = super()._to_v1_2_kwargs(policy)
         kwargs["constant_name"] = self.constant_name
-        kwargs["value"] = self.value
+        kwargs["value"] = uncoerce(self.value)
         return kwargs
 
     def _to_v1_3_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
         kwargs = super()._to_v1_3_kwargs(policy)
         kwargs["constant_name"] = self.constant_name
-        kwargs["value"] = self.value
+        kwargs["value"] = uncoerce(self.value)
         return kwargs
 
 
@@ -559,30 +560,6 @@ class TriggeredMathOperation(MathOperation):
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
         # MathAlgorithmType.MathOperation is roughly equivalent to
         # TriggeredMathOperationType in XTCE 1.2+
-        version = XtceVersion.V1_1
-
-        self._enforce_unsupported_field(
-            field_name="name",
-            current_value=self.name,
-            empty_value=None,
-            target_version=version,
-            policy=policy,
-        )
-        self._enforce_unsupported_field(
-            field_name="short_description",
-            current_value=self.short_description,
-            empty_value=None,
-            target_version=version,
-            policy=policy,
-        )
-        self._enforce_unsupported_field(
-            field_name="ancillary_data",
-            current_value=self.ancillary_data,
-            empty_value=[],
-            target_version=version,
-            policy=policy,
-        )
-
         kwargs = super()._to_v1_1_kwargs(policy)
         kwargs["choice"] = [
             float(item.value)
@@ -1032,8 +1009,12 @@ class CRC(XtceBaseModel):
     final_xor: bytes | None = None
     """An optional value to be added to the final shift register value before output."""
 
-    width: int = Field(..., ge=1)
-    """The number of bits in the shift register."""
+    width: int | None = Field(default=None, ge=1)
+    """The number of bits in the shift register.
+
+    Optional in XTCE 1.2, required when exporting to XTCE 1.3.
+
+    """
 
     reflect_data: bool = False
     """Endianness of the input data.
@@ -1081,7 +1062,7 @@ class CRC(XtceBaseModel):
         kwargs["polynomial"] = obj.polynomial
         kwargs["init_remainder"] = obj.init_remainder
         kwargs["final_xor"] = obj.final_xor
-        kwargs["width"] = obj.width or 1
+        kwargs["width"] = obj.width
         kwargs["reflect_data"] = obj.reflect_data
         kwargs["reflect_remainder"] = obj.reflect_remainder
         kwargs["bits_from_reference"] = obj.bits_from_reference or 0
@@ -1090,11 +1071,13 @@ class CRC(XtceBaseModel):
 
     @classmethod
     def _from_v1_3_kwargs(cls, obj: xtce_1_3.Crctype) -> dict[str, Any]:
+        if obj.width is None:  # type: ignore[reportUnnecessaryComparison]
+            raise ValueError("CRC width is required in XTCE 1.3")
         kwargs = super()._from_v1_3_kwargs(obj)
         kwargs["polynomial"] = obj.polynomial
         kwargs["init_remainder"] = obj.init_remainder
         kwargs["final_xor"] = obj.final_xor
-        kwargs["width"] = obj.width or 1
+        kwargs["width"] = obj.width
         kwargs["reflect_data"] = obj.reflect_data
         kwargs["reflect_remainder"] = obj.reflect_remainder
         kwargs["direction"] = BitOrder(obj.direction.value)
@@ -1135,6 +1118,12 @@ class CRC(XtceBaseModel):
         return kwargs
 
     def _to_v1_3_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        self._enforce_required_field(
+            field_name="width",
+            current_value=self.width,
+            target_version=XtceVersion.V1_3,
+            policy=policy,
+        )
         kwargs = super()._to_v1_3_kwargs(policy)
         kwargs["polynomial"] = self.polynomial
         kwargs["init_remainder"] = self.init_remainder
@@ -1145,6 +1134,9 @@ class CRC(XtceBaseModel):
         kwargs["direction"] = xtce_1_3.BitOrderType(self.direction.value)
         kwargs["bits_from_reference"] = self.bits_from_reference
         kwargs["reference"] = xtce_1_3.ReferencePointType(self.reference.value)
+        kwargs["parameter_ref"] = (
+            str(self.parameter_ref) if self.parameter_ref is not None else None
+        )
         return kwargs
 
 

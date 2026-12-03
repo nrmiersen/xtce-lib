@@ -13,11 +13,12 @@ from xtce_lib.exceptions import DowngradePolicy
 from xtce_lib.generated import xtce_1_1, xtce_1_2, xtce_1_3
 
 from ._base import XtceBaseModel
-from ._pattern import EXPD_NAME_REF_W_PATH, NAME_REF_W_PATH
+from ._pattern import EXPD_NAME_REF_NO_PATH, EXPD_NAME_REF_W_PATH, NAME_REF_W_PATH
 from ._type_aliases import XtceHexOrInt
 from .algorithm import CRC, XOR, Checksum, InputAlgorithm, Parity
 from .array import ArgumentDimension, Dimension
 from .codec import (
+    BinaryDataEncoding,
     pack_argument_integer_value_v1_1,
     pack_argument_integer_value_v1_2,
     pack_argument_integer_value_v1_3,
@@ -33,7 +34,7 @@ from .codec import (
 )
 from .common import AncillaryData, NameDescriptionBase
 from .condition import ArgumentDiscreteLookupList, ArgumentMatchCriteria, MatchCriteria
-from .enum import ReferenceLocation
+from .enum import BitOrder, Endian, ReferenceLocation
 from .reference import ContainerRef, ParameterInstanceRef
 from .stream import RateInStream, RateInStreamWithStreamName
 from .time import TimeAssociation
@@ -45,14 +46,14 @@ if TYPE_CHECKING:
 class Repeat(XtceBaseModel):
     """Define a repeat entry within a container."""
 
-    count: int | DynamicValue | DiscreteLookupList = Field(..., ge=1)
+    count: Annotated[int, Field(ge=1)] | DynamicValue | DiscreteLookupList
     """The number of times the entry appears in the container.
 
     A count of 1 indicates no repetition.
 
     """
 
-    offset: int | DynamicValue | DiscreteLookupList = Field(default=0, ge=0)
+    offset: Annotated[int, Field(ge=0)] | DynamicValue | DiscreteLookupList = 0
     """The number of bits between repeats of the entry."""
 
     # TODO may need to validate >0 for DynamicValue and DiscreteLookupList
@@ -85,7 +86,12 @@ class Repeat(XtceBaseModel):
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
         kwargs = super()._to_v1_1_kwargs(policy)
         kwargs["count"] = pack_integer_value_v1_1(self.count, policy)
-        kwargs["offset"] = pack_integer_value_v1_1(self.offset, policy)
+        offset = pack_integer_value_v1_1(self.offset, policy)
+        kwargs["offset"] = (
+            xtce_1_1.RepeatType.Offset(choice=offset.choice)
+            if offset is not None
+            else None
+        )
         return kwargs
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
@@ -104,16 +110,18 @@ class Repeat(XtceBaseModel):
 class ArgumentRepeat(XtceBaseModel):
     """Define a repeat argument entry within a container."""
 
-    count: int | ArgumentDynamicValue | ArgumentDiscreteLookupList = Field(..., ge=1)
+    count: (
+        Annotated[int, Field(ge=1)] | ArgumentDynamicValue | ArgumentDiscreteLookupList
+    )
     """The number of times the entry appears in the container.
 
     A count of 1 indicates no repetition.
 
     """
 
-    offset: int | ArgumentDynamicValue | ArgumentDiscreteLookupList = Field(
-        default=0, ge=0
-    )
+    offset: (
+        Annotated[int, Field(ge=0)] | ArgumentDynamicValue | ArgumentDiscreteLookupList
+    ) = 0
     """The number of bits between repeats of the entry."""
 
     _v1_1_type = xtce_1_1.RepeatType
@@ -144,7 +152,12 @@ class ArgumentRepeat(XtceBaseModel):
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
         kwargs = super()._to_v1_1_kwargs(policy)
         kwargs["count"] = pack_argument_integer_value_v1_1(self.count, policy)
-        kwargs["offset"] = pack_argument_integer_value_v1_1(self.offset, policy)
+        offset = pack_argument_integer_value_v1_1(self.offset, policy)
+        kwargs["offset"] = (
+            xtce_1_1.RepeatType.Offset(choice=offset.choice)
+            if offset is not None
+            else None
+        )
         return kwargs
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
@@ -204,7 +217,10 @@ class LocationInContainer(XtceBaseModel):
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
         kwargs = super()._to_v1_1_kwargs(policy)
-        offset = pack_integer_value_v1_1(self.offset, policy)
+        value = self._enforce_required_field(
+            "offset", self.offset, XtceVersion.V1_1, policy
+        )
+        offset = pack_integer_value_v1_1(value, policy)
         kwargs["choice"] = offset.choice if offset is not None else None
         kwargs["reference_location"] = (
             xtce_1_1.LocationInContainerInBitsReferenceLocation(
@@ -215,7 +231,10 @@ class LocationInContainer(XtceBaseModel):
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
         kwargs = super()._to_v1_2_kwargs(policy)
-        offset = pack_integer_value_v1_2(self.offset, policy)
+        value = self._enforce_required_field(
+            "offset", self.offset, XtceVersion.V1_2, policy
+        )
+        offset = pack_integer_value_v1_2(value, policy)
         kwargs["choice"] = offset.choice if offset is not None else None
         kwargs["reference_location"] = xtce_1_2.ReferenceLocationType(
             self.reference_location.value
@@ -224,7 +243,10 @@ class LocationInContainer(XtceBaseModel):
 
     def _to_v1_3_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
         kwargs = super()._to_v1_3_kwargs(policy)
-        offset = pack_integer_value_v1_3(self.offset, policy)
+        value = self._enforce_required_field(
+            "offset", self.offset, XtceVersion.V1_3, policy
+        )
+        offset = pack_integer_value_v1_3(value, policy)
         kwargs["choice"] = offset.choice if offset is not None else None
         kwargs["reference_location"] = xtce_1_3.ReferenceLocationType(
             self.reference_location.value
@@ -276,7 +298,10 @@ class ArgumentLocationInContainer(XtceBaseModel):
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
         kwargs = super()._to_v1_1_kwargs(policy)
-        offset = pack_argument_integer_value_v1_1(self.offset, policy)
+        value = self._enforce_required_field(
+            "offset", self.offset, XtceVersion.V1_1, policy
+        )
+        offset = pack_argument_integer_value_v1_1(value, policy)
         kwargs["choice"] = offset.choice if offset is not None else None
         kwargs["reference_location"] = (
             xtce_1_1.LocationInContainerInBitsReferenceLocation(
@@ -287,7 +312,10 @@ class ArgumentLocationInContainer(XtceBaseModel):
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
         kwargs = super()._to_v1_2_kwargs(policy)
-        offset = pack_argument_integer_value_v1_2(self.offset, policy)
+        value = self._enforce_required_field(
+            "offset", self.offset, XtceVersion.V1_2, policy
+        )
+        offset = pack_argument_integer_value_v1_2(value, policy)
         kwargs["choice"] = offset.choice if offset is not None else None
         kwargs["reference_location"] = xtce_1_2.ReferenceLocationType(
             self.reference_location.value
@@ -296,7 +324,10 @@ class ArgumentLocationInContainer(XtceBaseModel):
 
     def _to_v1_3_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
         kwargs = super()._to_v1_3_kwargs(policy)
-        offset = pack_argument_integer_value_v1_3(self.offset, policy)
+        value = self._enforce_required_field(
+            "offset", self.offset, XtceVersion.V1_3, policy
+        )
+        offset = pack_argument_integer_value_v1_3(value, policy)
         kwargs["choice"] = offset.choice if offset is not None else None
         kwargs["reference_location"] = xtce_1_3.ReferenceLocationType(
             self.reference_location.value
@@ -753,10 +784,6 @@ class ParameterRefEntry(SequenceEntry):
         return kwargs
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
-        # XTCE 1.1 defines this as NameReferenceType
-        validator = require_regex(NAME_REF_W_PATH)
-        validator(self.parameter_ref)
-
         kwargs = super()._to_v1_1_kwargs(policy)
         kwargs["parameter_ref"] = str(self.parameter_ref)
         return kwargs
@@ -815,10 +842,6 @@ class ArgumentParameterRefEntry(ArgumentSequenceEntry):
         return kwargs
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
-        # XTCE 1.1 defines this as NameReferenceType
-        validator = require_regex(NAME_REF_W_PATH)
-        validator(self.parameter_ref)
-
         kwargs = super()._to_v1_1_kwargs(policy)
         kwargs["parameter_ref"] = str(self.parameter_ref)
         return kwargs
@@ -891,10 +914,6 @@ class ParameterSegmentRefEntry(SequenceEntry):
         return kwargs
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
-        # XTCE 1.1 defines this as NameReferenceType
-        validator = require_regex(NAME_REF_W_PATH)
-        validator(self.parameter_ref)
-
         kwargs = super()._to_v1_1_kwargs(policy)
         kwargs["parameter_ref"] = str(self.parameter_ref)
         kwargs["order"] = self.order
@@ -973,10 +992,6 @@ class ArgumentParameterSegmentRefEntry(ArgumentSequenceEntry):
         return kwargs
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
-        # XTCE 1.1 defines this as NameReferenceType
-        validator = require_regex(NAME_REF_W_PATH)
-        validator(self.parameter_ref)
-
         kwargs = super()._to_v1_1_kwargs(policy)
         kwargs["parameter_ref"] = str(self.parameter_ref)
         kwargs["order"] = self.order
@@ -1547,6 +1562,9 @@ class ArrayParameterRefEntry(SequenceEntry):
     )
     """A Unix-like path to an array parameter."""
 
+    last_entry: bool = False
+    """Whether this is the last array entry (XTCE 1.1 only)."""
+
     _v1_1_type = xtce_1_1.ArrayParameterRefEntryType
     _v1_2_type = xtce_1_2.ArrayParameterRefEntryType
     _v1_3_type = xtce_1_3.ArrayParameterRefEntryType
@@ -1560,6 +1578,7 @@ class ArrayParameterRefEntry(SequenceEntry):
             Dimension._from_v1_1_kwargs(d) for d in obj.dimension_list.dimension
         ]
         kwargs["parameter_ref"] = XtcePath(obj.parameter_ref)
+        kwargs["last_entry"] = obj.last_entry_for_this_array_instance
         return kwargs
 
     @classmethod
@@ -1570,7 +1589,7 @@ class ArrayParameterRefEntry(SequenceEntry):
         kwargs["dimensions"] = (
             [Dimension._from_v1_2_kwargs(d) for d in obj.dimension_list.dimension]
             if obj.dimension_list is not None
-            else None
+            else []
         )
         kwargs["parameter_ref"] = XtcePath(obj.parameter_ref)
         return kwargs
@@ -1583,7 +1602,7 @@ class ArrayParameterRefEntry(SequenceEntry):
         kwargs["dimensions"] = (
             [Dimension._from_v1_3_kwargs(d) for d in obj.dimension_list.dimension]
             if obj.dimension_list is not None
-            else None
+            else []
         )
         kwargs["parameter_ref"] = XtcePath(obj.parameter_ref)
         return kwargs
@@ -1596,10 +1615,6 @@ class ArrayParameterRefEntry(SequenceEntry):
             policy=policy,
             empty_value=[],
         )
-        # XTCE 1.1 defines this as NameReferenceType
-        validator = require_regex(NAME_REF_W_PATH)
-        validator(self.parameter_ref)
-
         kwargs = super()._to_v1_1_kwargs(policy)
         kwargs["dimension_list"] = self._build_set(
             items=self.dimensions,
@@ -1609,9 +1624,13 @@ class ArrayParameterRefEntry(SequenceEntry):
             required=True,
         )
         kwargs["parameter_ref"] = str(self.parameter_ref)
+        kwargs["last_entry_for_this_array_instance"] = self.last_entry
         return kwargs
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        self._enforce_unsupported_field(
+            "last_entry", self.last_entry, XtceVersion.V1_2, policy, empty_value=False
+        )
         # XTCE 1.2 defines this as NameReferenceType
         validator = require_regex(NAME_REF_W_PATH)
         validator(self.parameter_ref)
@@ -1622,19 +1641,20 @@ class ArrayParameterRefEntry(SequenceEntry):
             set_class=xtce_1_2.DimensionListType,
             kwarg_name="dimension",
             converter=lambda d: d._to_v1_2(policy),
-            required=True,
         )
         kwargs["parameter_ref"] = str(self.parameter_ref)
         return kwargs
 
     def _to_v1_3_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        self._enforce_unsupported_field(
+            "last_entry", self.last_entry, XtceVersion.V1_3, policy, empty_value=False
+        )
         kwargs = super()._to_v1_3_kwargs(policy)
         kwargs["dimension_list"] = self._build_set(
             items=self.dimensions,
             set_class=xtce_1_3.DimensionListType,
             kwarg_name="dimension",
             converter=lambda d: d._to_v1_3(policy),
-            required=True,
         )
         kwargs["parameter_ref"] = str(self.parameter_ref)
         return kwargs
@@ -1675,6 +1695,7 @@ class ArgumentArrayParameterRefEntry(ArgumentSequenceEntry):
             Dimension._from_v1_1_kwargs(d) for d in obj.dimension_list.dimension
         ]
         kwargs["parameter_ref"] = XtcePath(obj.parameter_ref)
+        kwargs["last_entry"] = obj.last_entry_for_this_array_instance
         return kwargs
 
     @classmethod
@@ -1685,7 +1706,7 @@ class ArgumentArrayParameterRefEntry(ArgumentSequenceEntry):
         kwargs["dimensions"] = (
             [Dimension._from_v1_2_kwargs(d) for d in obj.dimension_list.dimension]
             if obj.dimension_list is not None
-            else None
+            else []
         )
         kwargs["parameter_ref"] = XtcePath(obj.parameter_ref)
         kwargs["last_entry"] = obj.last_entry_for_this_array_instance
@@ -1699,7 +1720,7 @@ class ArgumentArrayParameterRefEntry(ArgumentSequenceEntry):
         kwargs["dimensions"] = (
             [Dimension._from_v1_3_kwargs(d) for d in obj.dimension_list.dimension]
             if obj.dimension_list is not None
-            else None
+            else []
         )
         kwargs["parameter_ref"] = XtcePath(obj.parameter_ref)
         kwargs["last_entry"] = obj.last_entry_for_this_array_instance
@@ -1713,17 +1734,6 @@ class ArgumentArrayParameterRefEntry(ArgumentSequenceEntry):
             policy=policy,
             empty_value=[],
         )
-        self._enforce_unsupported_field(
-            field_name="last_entry",
-            current_value=self.last_entry,
-            target_version=XtceVersion.V1_1,
-            policy=policy,
-            empty_value=False,
-        )
-        # XTCE 1.1 defines this as NameReferenceType
-        validator = require_regex(NAME_REF_W_PATH)
-        validator(self.parameter_ref)
-
         kwargs = super()._to_v1_1_kwargs(policy)
         kwargs["dimension_list"] = self._build_set(
             items=self.dimensions,
@@ -1733,6 +1743,7 @@ class ArgumentArrayParameterRefEntry(ArgumentSequenceEntry):
             required=True,
         )
         kwargs["parameter_ref"] = str(self.parameter_ref)
+        kwargs["last_entry_for_this_array_instance"] = self.last_entry
         return kwargs
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
@@ -1746,7 +1757,6 @@ class ArgumentArrayParameterRefEntry(ArgumentSequenceEntry):
             set_class=xtce_1_2.DimensionListType,
             kwarg_name="dimension",
             converter=lambda d: d._to_v1_2(policy),
-            required=True,
         )
         kwargs["parameter_ref"] = str(self.parameter_ref)
         kwargs["last_entry_for_this_array_instance"] = self.last_entry
@@ -1759,7 +1769,6 @@ class ArgumentArrayParameterRefEntry(ArgumentSequenceEntry):
             set_class=xtce_1_3.DimensionListType,
             kwarg_name="dimension",
             converter=lambda d: d._to_v1_3(policy),
-            required=True,
         )
         kwargs["parameter_ref"] = str(self.parameter_ref)
         kwargs["last_entry_for_this_array_instance"] = self.last_entry
@@ -1807,10 +1816,6 @@ class ArgumentArgumentRefEntry(ArgumentSequenceEntry):
         return kwargs
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
-        # XTCE 1.1 defines this as NameReferenceType
-        validator = require_regex(NAME_REF_W_PATH)
-        validator(self.argument_ref)
-
         kwargs = super()._to_v1_1_kwargs(policy)
         kwargs["argument_ref"] = str(self.argument_ref)
         return kwargs
@@ -1825,6 +1830,7 @@ class ArgumentArgumentRefEntry(ArgumentSequenceEntry):
         return kwargs
 
     def _to_v1_3_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        require_regex(EXPD_NAME_REF_NO_PATH)(self.argument_ref)
         kwargs = super()._to_v1_3_kwargs(policy)
         kwargs["argument_ref"] = str(self.argument_ref)
         return kwargs
@@ -1879,7 +1885,7 @@ class ArgumentArrayArgumentRefEntry(ArgumentSequenceEntry):
                 for d in obj.dimension_list.dimension
             ]
             if obj.dimension_list is not None
-            else None
+            else []
         )
         kwargs["argument_ref"] = XtcePath(obj.argument_ref)
         kwargs["last_entry"] = obj.last_entry_for_this_array_instance
@@ -1896,7 +1902,7 @@ class ArgumentArrayArgumentRefEntry(ArgumentSequenceEntry):
                 for d in obj.dimension_list.dimension
             ]
             if obj.dimension_list is not None
-            else None
+            else []
         )
         kwargs["argument_ref"] = XtcePath(obj.argument_ref)
         kwargs["last_entry"] = obj.last_entry_for_this_array_instance
@@ -1910,17 +1916,6 @@ class ArgumentArrayArgumentRefEntry(ArgumentSequenceEntry):
             policy=policy,
             empty_value=[],
         )
-        self._enforce_unsupported_field(
-            field_name="last_entry",
-            current_value=self.last_entry,
-            target_version=XtceVersion.V1_1,
-            policy=policy,
-            empty_value=False,
-        )
-        # XTCE 1.1 defines this as NameReferenceType
-        validator = require_regex(NAME_REF_W_PATH)
-        validator(self.argument_ref)
-
         kwargs = super()._to_v1_1_kwargs(policy)
         kwargs["dimension_list"] = self._build_set(
             items=self.dimensions,
@@ -1930,6 +1925,7 @@ class ArgumentArrayArgumentRefEntry(ArgumentSequenceEntry):
             required=True,
         )
         kwargs["parameter_ref"] = str(self.argument_ref)
+        kwargs["last_entry_for_this_array_instance"] = self.last_entry
         return kwargs
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
@@ -1943,20 +1939,19 @@ class ArgumentArrayArgumentRefEntry(ArgumentSequenceEntry):
             set_class=xtce_1_2.ArgumentDimensionListType,
             kwarg_name="dimension",
             converter=lambda d: d._to_v1_2(policy),
-            required=True,
         )
         kwargs["argument_ref"] = str(self.argument_ref)
         kwargs["last_entry_for_this_array_instance"] = self.last_entry
         return kwargs
 
     def _to_v1_3_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        require_regex(EXPD_NAME_REF_NO_PATH)(self.argument_ref)
         kwargs = super()._to_v1_3_kwargs(policy)
         kwargs["dimension_list"] = self._build_set(
             items=self.dimensions,
             set_class=xtce_1_3.ArgumentDimensionListType,
             kwarg_name="dimension",
             converter=lambda d: d._to_v1_3(policy),
-            required=True,
         )
         kwargs["argument_ref"] = str(self.argument_ref)
         kwargs["last_entry_for_this_array_instance"] = self.last_entry
@@ -2051,7 +2046,9 @@ class RestrictionCriteria(MatchCriteria):
 
     @classmethod
     def _from_v1_1_kwargs(
-        cls, obj: xtce_1_1.SequenceContainerType.BaseContainer.RestrictionCriteria
+        cls,
+        obj: xtce_1_1.SequenceContainerType.BaseContainer.RestrictionCriteria
+        | xtce_1_1.CommandContainerType.BaseContainer.RestrictionCriteria,
     ) -> dict[str, Any]:
         kwargs = super()._from_v1_1_kwargs(obj)
         kwargs["next_container"] = (
@@ -2132,11 +2129,15 @@ class BaseContainer(XtceBaseModel):
 
     @classmethod
     def _from_v1_1_kwargs(
-        cls, obj: xtce_1_1.SequenceContainerType.BaseContainer
+        cls,
+        obj: xtce_1_1.SequenceContainerType.BaseContainer
+        | xtce_1_1.CommandContainerType.BaseContainer,
     ) -> dict[str, Any]:
         kwargs = super()._from_v1_1_kwargs(obj)
-        kwargs["restriction_criteria"] = RestrictionCriteria._from_v1_1_kwargs(
-            obj.restriction_criteria
+        kwargs["restriction_criteria"] = (
+            RestrictionCriteria._from_v1_1_kwargs(obj.restriction_criteria)
+            if obj.restriction_criteria is not None
+            else None
         )
         kwargs["container_ref"] = XtcePath(obj.container_ref)
         return kwargs
@@ -2217,6 +2218,12 @@ class ContainerBinaryDataEncoding(XtceBaseModel):
     ) = None
     """Size of the container binary data in bits."""
 
+    bit_order: BitOrder = BitOrder.MOST_SIGNIFICANT_BIT_FIRST
+    """Bit order used by XTCE 1.1 and 1.2 binary encodings."""
+
+    byte_order: Endian | list[int] = Endian.BIG
+    """Byte order used by XTCE 1.1 and 1.2 binary encodings."""
+
     from_binary_transform_algorithm: InputAlgorithm | None = None
     """Algorithm used to transform the container binary data from binary
     representation.
@@ -2227,12 +2234,17 @@ class ContainerBinaryDataEncoding(XtceBaseModel):
     representation.
     """
 
-    # TODO figure out support for XTCE 1.1 and 1.2
-    # They use BinaryDataEncodingType, which has some additional fields
-
-    _v1_1_type = None
-    _v1_2_type = None
+    _v1_1_type = xtce_1_1.BinaryDataEncodingType
+    _v1_2_type = xtce_1_2.BinaryDataEncodingType
     _v1_3_type = xtce_1_3.ContainerBinaryDataEncodingType
+
+    @classmethod
+    def _from_v1_1_kwargs(cls, obj: xtce_1_1.BinaryDataEncodingType) -> dict[str, Any]:
+        return BinaryDataEncoding._from_v1_1_kwargs(obj)
+
+    @classmethod
+    def _from_v1_2_kwargs(cls, obj: xtce_1_2.BinaryDataEncodingType) -> dict[str, Any]:
+        return BinaryDataEncoding._from_v1_2_kwargs(obj)
 
     @classmethod
     def _from_v1_3_kwargs(
@@ -2266,7 +2278,47 @@ class ContainerBinaryDataEncoding(XtceBaseModel):
         )
         return kwargs
 
+    def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        size = self._enforce_required_field(
+            "size_in_bits", self.size_in_bits, XtceVersion.V1_1, policy
+        )
+        return BinaryDataEncoding(
+            size_in_bits=size,
+            error_detect_correct=self.error_detect_correct,
+            bit_order=self.bit_order,
+            byte_order=self.byte_order,
+            from_binary_transform_algorithm=self.from_binary_transform_algorithm,
+            to_binary_transform_algorithm=self.to_binary_transform_algorithm,
+        )._to_v1_1_kwargs(policy)
+
+    def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        size = self._enforce_required_field(
+            "size_in_bits", self.size_in_bits, XtceVersion.V1_2, policy
+        )
+        return BinaryDataEncoding(
+            size_in_bits=size,
+            error_detect_correct=self.error_detect_correct,
+            bit_order=self.bit_order,
+            byte_order=self.byte_order,
+            from_binary_transform_algorithm=self.from_binary_transform_algorithm,
+            to_binary_transform_algorithm=self.to_binary_transform_algorithm,
+        )._to_v1_2_kwargs(policy)
+
     def _to_v1_3_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        self._enforce_unsupported_field(
+            "bit_order",
+            self.bit_order,
+            XtceVersion.V1_3,
+            policy,
+            empty_value=BitOrder.MOST_SIGNIFICANT_BIT_FIRST,
+        )
+        self._enforce_unsupported_field(
+            "byte_order",
+            self.byte_order,
+            XtceVersion.V1_3,
+            policy,
+            empty_value=Endian.BIG,
+        )
         kwargs = super()._to_v1_3_kwargs(policy)
         kwargs["error_detect_correct"] = self._build_set(
             items=self.error_detect_correct,
@@ -2316,7 +2368,10 @@ class Container(NameDescriptionBase, ABC):
         )
         kwargs["rate_in_streams"] = (
             [
-                RateInStreamWithStreamName._from_v1_1_kwargs(r)
+                {
+                    **RateInStream._from_v1_1_kwargs(r),
+                    "stream_ref": XtcePath(r.stream_ref),
+                }
                 for r in obj.rate_in_stream_set.rate_in_stream
             ]
             if obj.rate_in_stream_set is not None
@@ -2386,7 +2441,9 @@ class Container(NameDescriptionBase, ABC):
             items=self.rate_in_streams,
             set_class=xtce_1_1.ContainerType.RateInStreamSet,
             kwarg_name="rate_in_stream",
-            converter=lambda r: r._to_v1_1(policy),
+            converter=lambda r: xtce_1_1.ContainerType.RateInStreamSet.RateInStream(
+                **r._to_v1_1_kwargs(policy), stream_ref=str(r.stream_ref)
+            ),
         )
         kwargs["binary_encoding"] = (
             self.binary_encoding._to_v1_1(policy)
@@ -2489,7 +2546,7 @@ class SequenceContainer(Container):
             if obj.base_container is not None
             else None
         )
-        kwargs["abstract"] = obj.abstract
+        kwargs["abstract"] = obj.abstract if obj.abstract is not None else False
         kwargs["idle_pattern"] = obj.idle_pattern
         return kwargs
 
@@ -2560,6 +2617,7 @@ class SequenceContainer(Container):
             set_class=xtce_1_1.EntryListType,
             kwarg_name="choice",
             converter=lambda e: e._to_v1_1(policy),
+            required=True,
         )
         kwargs["base_container"] = (
             self.base_container._to_v1_1(policy)
@@ -2577,6 +2635,7 @@ class SequenceContainer(Container):
             set_class=xtce_1_2.EntryListType,
             kwarg_name="choice",
             converter=lambda e: e._to_v1_2(policy),
+            required=True,
         )
         kwargs["base_container"] = (
             self.base_container._to_v1_2(policy)
@@ -2594,6 +2653,7 @@ class SequenceContainer(Container):
             set_class=xtce_1_3.EntryListType,
             kwarg_name="choice",
             converter=lambda e: e._to_v1_3(policy),
+            required=True,
         )
         kwargs["base_container"] = (
             self.base_container._to_v1_3(policy)
@@ -2742,9 +2802,21 @@ class CommandContainer(Container):
             set_class=xtce_1_1.CommandContainerEntryListType,
             kwarg_name="choice",
             converter=lambda e: e._to_v1_1(policy),
+            required=True,
         )
         kwargs["base_container"] = (
-            self.base_container._to_v1_1(policy)
+            xtce_1_1.CommandContainerType.BaseContainer(
+                container_ref=str(self.base_container.container_ref),
+                restriction_criteria=(
+                    xtce_1_1.CommandContainerType.BaseContainer.RestrictionCriteria(
+                        **self.base_container.restriction_criteria._to_v1_1_kwargs(
+                            policy
+                        )
+                    )
+                    if self.base_container.restriction_criteria is not None
+                    else None
+                ),
+            )
             if self.base_container is not None
             else None
         )
@@ -2757,6 +2829,7 @@ class CommandContainer(Container):
             set_class=xtce_1_2.CommandContainerEntryListType,
             kwarg_name="choice",
             converter=lambda e: e._to_v1_2(policy),
+            required=True,
         )
         kwargs["base_container"] = (
             self.base_container._to_v1_2(policy)
@@ -2772,6 +2845,7 @@ class CommandContainer(Container):
             set_class=xtce_1_3.CommandContainerEntryListType,
             kwarg_name="choice",
             converter=lambda e: e._to_v1_3(policy),
+            required=True,
         )
         kwargs["base_container"] = (
             self.base_container._to_v1_3(policy)

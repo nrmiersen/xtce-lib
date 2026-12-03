@@ -1,14 +1,20 @@
 """Various utility functions."""
 
 import datetime
-from typing import Optional, TypeAlias, TypeVar
+from typing import NoReturn, Optional, TypeAlias, TypeVar
 
+from typing_extensions import TypeAliasType
 from xsdata.models.datatype import DS_MONTH, DS_YEAR, XmlDateTime, XmlDuration
 
 T = TypeVar("T")
 
 XtceValue: TypeAlias = (
     int | float | str | bool | bytes | datetime.timedelta | datetime.datetime
+)
+
+XtceInitialValue = TypeAliasType(
+    "XtceInitialValue",
+    "int | float | str | bool | bytes | datetime.timedelta | datetime.datetime | list[XtceInitialValue] | dict[str, XtceInitialValue]",
 )
 
 
@@ -81,6 +87,18 @@ def uncoerce(value: XtceValue) -> str:
         return str(XmlDateTime.from_datetime(value))
 
     return str(value)
+
+
+def json_initial_value(value: object) -> str:
+    """Encode non-JSON-native XTCE values as strings."""
+    if isinstance(value, (bytes, datetime.timedelta, datetime.datetime)):
+        return uncoerce(value)
+    raise TypeError(f"unsupported initial value type: {type(value).__name__}")
+
+
+def reject_json_constant(value: str) -> NoReturn:
+    """Reject the nonstandard numeric constants accepted by Python's JSON parser."""
+    raise ValueError(f"invalid JSON constant: {value}")
 
 
 def coerce_optional_int(value: int | str | None) -> int | None:

@@ -8,7 +8,7 @@ from pydantic import AfterValidator, Field
 from xtce_lib.common.xtce_path import XtcePath, require_regex
 from xtce_lib.exceptions import DowngradePolicy
 from xtce_lib.generated import xtce_1_1, xtce_1_2, xtce_1_3
-from xtce_lib.xtce._pattern import NAME_REF_NO_PATH, NAME_REF_W_PATH
+from xtce_lib.xtce._pattern import NAME_REF_W_PATH
 
 from ._base import XtceBaseModel
 from ._util import unwrap
@@ -131,11 +131,6 @@ class CustomStream(PcmStream):
         return kwargs
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
-        # XTCE 1.1 uses type xtce:NameReferenceType
-        validator = require_regex(NAME_REF_NO_PATH)
-        validator(self.encoded_stream_ref.ref)
-        validator(self.decoded_stream_ref.ref)
-
         kwargs = super()._to_v1_1_kwargs(policy)
         kwargs["encoding_algorithm"] = self.encoding_algorithm._to_v1_1(policy)
         kwargs["decoding_algorithm"] = self.decoding_algorithm._to_v1_1(policy)
@@ -144,11 +139,6 @@ class CustomStream(PcmStream):
         return kwargs
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
-        # XTCE 1.2 uses type xtce:NameReferenceType
-        validator = require_regex(NAME_REF_NO_PATH)
-        validator(self.encoded_stream_ref.ref)
-        validator(self.decoded_stream_ref.ref)
-
         kwargs = super()._to_v1_2_kwargs(policy)
         kwargs["encoding_algorithm"] = self.encoding_algorithm._to_v1_2(policy)
         kwargs["decoding_algorithm"] = self.decoding_algorithm._to_v1_2(policy)

@@ -122,6 +122,7 @@ class TestXtceDatabase:
     def test_metadata_xml_serialization(
         self, version: XtceVersion, tmp_path: Path
     ) -> None:
+        """Serialize omitted and populated telemetry metadata."""
         db = XtceDatabase(name="Sat1")
         output = tmp_path / "database.xml"
 
@@ -131,11 +132,24 @@ class TestXtceDatabase:
         assert root.find("{*}TelemetryMetaData") is None
         assert db.validate_schema(version).is_valid
 
-        db.telemetry_metadata.message_set = xtce.MessageSet(name="Messages")
+        db.telemetry_metadata.message_set = xtce.MessageSet(
+            name="Messages",
+            messages=[
+                xtce.Message(
+                    name="Status",
+                    match_criteria=xtce.MatchCriteria(
+                        criteria=xtce.Comparison(ref=XtcePath("StatusId"), value=1)
+                    ),
+                    container_ref=xtce.ContainerRef(ref=XtcePath("StatusContainer")),
+                )
+            ],
+        )
         db.to_file(output, xtce_version=version)
         root = ElementTree.parse(output).getroot()
         assert root.find("{*}TelemetryMetaData/{*}MessageSet") is not None
+        assert root.find("{*}TelemetryMetaData/{*}MessageSet/{*}Message") is not None
         assert root.find("{*}CommandMetaData") is None
+        assert db.validate_schema(version).is_valid
 
     def test_init_and_name_property(self) -> None:
         """Test constructor and name property getters/setters."""

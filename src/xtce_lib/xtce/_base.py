@@ -105,7 +105,11 @@ class XtceBaseModel(BaseModel, ABC):
             yield from _iter_models(getattr(self, name))
 
     def _child_scope(self, child: XtceBaseModel, scope: XtcePath) -> XtcePath:
-        """Get the scope used to validate a child model. Defaults to this scope."""
+        """Get the scope used to validate a child model.
+
+        Defaults to this scope.
+
+        """
         return scope
 
     @classmethod
@@ -327,17 +331,27 @@ class XtceBaseModel(BaseModel, ABC):
         allowed_values: set[Any],
         target_version: XtceVersion,
         policy: DowngradePolicy,
-    ) -> None:
-        """Enforce when a field's value is not allowed in the target version."""
+        *,
+        fallback: Any = None,
+    ) -> Any:
+        """Return an allowed value, or a fallback if the policy permits it.
+
+        Raise ValueError for an invalid value when no fallback is available.
+        """
         if current_value in allowed_values:
-            return
+            return current_value
 
         message = (
-            f"Incompatible Value Warning: The attribute '{field_name}' has value "
+            f"Incompatible Value: The attribute '{field_name}' has value "
             f"'{current_value}' which is not allowed in XTCE version "
-            f"{target_version.value} and will be lost during export."
+            f"{target_version.value}."
         )
-        self._handle_downgrade(message, policy)
+        if fallback is not None:
+            self._handle_downgrade(message + f" Using fallback '{fallback}'.", policy)
+            return fallback
+
+        log.error(message)
+        raise ValueError(message)
 
     def _enforce_required_field(
         self,

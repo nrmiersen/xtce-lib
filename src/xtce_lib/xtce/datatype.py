@@ -3,9 +3,9 @@
 import datetime
 import json
 from abc import ABC
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import AfterValidator, Field
+from pydantic import AfterValidator, Field, model_validator
 from xsdata.models.datatype import XmlDateTime
 
 from xtce_lib.common.xtce_path import XtcePath, require_regex
@@ -14,10 +14,12 @@ from xtce_lib.exceptions import DowngradePolicy
 from xtce_lib.generated import xtce_1_1, xtce_1_2, xtce_1_3
 
 from ._base import XtceBaseModel
-from ._pattern import NAME_REF_NO_PATH, NAME_REF_W_PATH
+from ._pattern import NAME_REF_W_PATH
 from ._type_aliases import XtceHexOrInt
 from ._util import (
+    XtceInitialValue,
     coerce,
+    json_initial_value,
     timedelta_to_xml_duration,
     uncoerce,
     unwrap,
@@ -32,7 +34,7 @@ from .codec import (
     StringDataEncoding,
     TimeEncoding,
 )
-from .common import NameDescriptionBase
+from .common import NameDescriptionBase, OptionalNameDescriptionBase
 from .enum import FloatingPointNotation, Radix, UnitForm
 from .range import (
     FloatRange,
@@ -156,7 +158,7 @@ class Unit(XtceBaseModel):
         kwargs["content"] = [self.symbol]
         kwargs["factor"] = self.factor
         kwargs["power"] = self.power
-        kwargs["form"] = xtce_1_2.UnitFormType(self.form.value)
+        kwargs["form"] = xtce_1_3.UnitFormType(self.form.value)
         kwargs["description"] = self.description
         return kwargs
 
@@ -186,6 +188,13 @@ class ValueEnumeration(XtceBaseModel):
     Applicable since: XTCE 1.2
 
     """
+
+    @model_validator(mode="after")
+    def validate_range(self) -> Self:
+        """Require the upper endpoint to be at least the enumeration value."""
+        if self.max_value is not None and self.max_value < self.value:
+            raise ValueError("max_value cannot be less than value")
+        return self
 
     _v1_1_type = xtce_1_1.ValueEnumerationType
     _v1_2_type = xtce_1_2.ValueEnumerationType
@@ -326,7 +335,7 @@ class BaseData(NameDescriptionBase, ABC):
         kwargs["units"] = (
             [Unit._from_v1_2(u) for u in obj.unit_set.unit]
             if obj.unit_set is not None
-            else None
+            else []
         )
         kwargs["encoding_type"] = (
             IntegerDataEncoding._from_v1_2(obj.choice)
@@ -350,7 +359,7 @@ class BaseData(NameDescriptionBase, ABC):
         kwargs["units"] = (
             [Unit._from_v1_3(u) for u in obj.unit_set.unit]
             if obj.unit_set is not None
-            else None
+            else []
         )
         kwargs["encoding_type"] = (
             IntegerDataEncoding._from_v1_3(obj.choice)
@@ -369,11 +378,6 @@ class BaseData(NameDescriptionBase, ABC):
         return kwargs
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
-        if self.base_type is not None:
-            # XTCE 1.1 defines this as NameReferenceType
-            validator = require_regex(NAME_REF_NO_PATH)
-            validator(self.base_type)
-
         kwargs = super()._to_v1_1_kwargs(policy)
         kwargs["unit_set"] = self._build_set(
             items=self.units,
@@ -393,11 +397,6 @@ class BaseData(NameDescriptionBase, ABC):
         return kwargs
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
-        if self.base_type is not None:
-            # XTCE 1.2 defines this as NameReferenceType
-            validator = require_regex(NAME_REF_NO_PATH)
-            validator(self.base_type)
-
         kwargs = super()._to_v1_2_kwargs(policy)
         kwargs["unit_set"] = self._build_set(
             items=self.units,
@@ -480,9 +479,9 @@ class ArgumentBaseData(NameDescriptionBase, ABC):
             if isinstance(obj.choice, xtce_1_1.IntegerDataEncodingType)
             else FloatDataEncoding._from_v1_1(obj.choice)
             if isinstance(obj.choice, xtce_1_1.FloatDataEncodingType)
-            else StringDataEncoding._from_v1_1(obj.choice)
+            else ArgumentStringDataEncoding._from_v1_1(obj.choice)
             if isinstance(obj.choice, xtce_1_1.StringDataEncodingType)
-            else BinaryDataEncoding._from_v1_1(obj.choice)
+            else ArgumentBinaryDataEncoding._from_v1_1(obj.choice)
             if isinstance(obj.choice, xtce_1_1.BinaryDataEncodingType)
             else None
         )
@@ -497,7 +496,7 @@ class ArgumentBaseData(NameDescriptionBase, ABC):
         kwargs["units"] = (
             [Unit._from_v1_2(u) for u in obj.unit_set.unit]
             if obj.unit_set is not None
-            else None
+            else []
         )
         kwargs["encoding_type"] = (
             IntegerDataEncoding._from_v1_2(obj.choice)
@@ -521,7 +520,7 @@ class ArgumentBaseData(NameDescriptionBase, ABC):
         kwargs["units"] = (
             [Unit._from_v1_3(u) for u in obj.unit_set.unit]
             if obj.unit_set is not None
-            else None
+            else []
         )
         kwargs["encoding_type"] = (
             IntegerDataEncoding._from_v1_3(obj.choice)
@@ -540,11 +539,6 @@ class ArgumentBaseData(NameDescriptionBase, ABC):
         return kwargs
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
-        if self.base_type is not None:
-            # XTCE 1.1 defines this as NameReferenceType
-            validator = require_regex(NAME_REF_NO_PATH)
-            validator(self.base_type)
-
         kwargs = super()._to_v1_1_kwargs(policy)
         kwargs["unit_set"] = self._build_set(
             items=self.units,
@@ -564,11 +558,6 @@ class ArgumentBaseData(NameDescriptionBase, ABC):
         return kwargs
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
-        if self.base_type is not None:
-            # XTCE 1.2 defines this as NameReferenceType
-            validator = require_regex(NAME_REF_NO_PATH)
-            validator(self.base_type)
-
         kwargs = super()._to_v1_2_kwargs(policy)
         kwargs["unit_set"] = self._build_set(
             items=self.units,
@@ -610,16 +599,16 @@ class ArgumentBaseData(NameDescriptionBase, ABC):
 class NumberFormat(XtceBaseModel):
     """Define how a calibrated value of a number should be displayed."""
 
-    number_base: Radix = Radix.DECIMAL
-    """Define the base for the number format."""
+    number_base: Radix | None = Radix.DECIMAL
+    """Define the number base."""
 
-    minimum_fraction_digits: int = Field(default=0, ge=0)
+    minimum_fraction_digits: int | None = Field(default=0, ge=0)
     """Define the minimum number of fraction digits to display."""
 
     maximum_fraction_digits: int | None = Field(default=None, ge=0)
     """Define the maximum number of fraction digits to display."""
 
-    minimum_integer_digits: int = Field(default=1, ge=0)
+    minimum_integer_digits: int | None = Field(default=1, ge=0)
     """Define the minimum number of integer digits to display."""
 
     maximum_integer_digits: int | None = Field(default=None, ge=0)
@@ -628,13 +617,13 @@ class NumberFormat(XtceBaseModel):
     negative_prefix: str = "-"
     """Define the prefix to use for negative numbers."""
 
-    positive_prefix: str = ""
+    positive_prefix: str | None = ""
     """Define the prefix to use for positive numbers."""
 
-    negative_suffix: str = ""
+    negative_suffix: str | None = ""
     """Define the suffix to use for negative numbers."""
 
-    positive_suffix: str = ""
+    positive_suffix: str | None = ""
     """Define the suffix to use for positive numbers."""
 
     show_thousands_grouping: bool = False
@@ -652,7 +641,9 @@ class NumberFormat(XtceBaseModel):
         cls, obj: xtce_1_1.NumberToStringType.NumberFormat
     ) -> dict[str, Any]:
         kwargs = super()._from_v1_1_kwargs(obj)
-        kwargs["number_base"] = Radix(unwrap(obj.number_base).value)
+        kwargs["number_base"] = (
+            Radix(obj.number_base.value) if obj.number_base is not None else None
+        )
         kwargs["minimum_fraction_digits"] = obj.minimum_fraction_digits
         kwargs["maximum_fraction_digits"] = obj.maximum_fraction_digits
         kwargs["minimum_integer_digits"] = obj.minimum_integer_digits
@@ -699,7 +690,11 @@ class NumberFormat(XtceBaseModel):
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
         kwargs = super()._to_v1_1_kwargs(policy)
-        kwargs["number_base"] = xtce_1_1.RadixType(self.number_base.value)
+        kwargs["number_base"] = (
+            xtce_1_1.RadixType(self.number_base.value)
+            if self.number_base is not None
+            else None
+        )
         kwargs["minimum_fraction_digits"] = self.minimum_fraction_digits
         kwargs["maximum_fraction_digits"] = self.maximum_fraction_digits
         kwargs["minimum_integer_digits"] = self.minimum_integer_digits
@@ -714,45 +709,66 @@ class NumberFormat(XtceBaseModel):
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
         kwargs = super()._to_v1_2_kwargs(policy)
-        kwargs["number_base"] = xtce_1_2.RadixType(self.number_base.value)
-        kwargs["minimum_fraction_digits"] = self.minimum_fraction_digits
+        if self.number_base is not None:
+            kwargs["number_base"] = xtce_1_2.RadixType(self.number_base.value)
+        if self.minimum_fraction_digits is not None:
+            kwargs["minimum_fraction_digits"] = self.minimum_fraction_digits
         kwargs["maximum_fraction_digits"] = self.maximum_fraction_digits
-        kwargs["minimum_integer_digits"] = self.minimum_integer_digits
+        if self.minimum_integer_digits is not None:
+            kwargs["minimum_integer_digits"] = self.minimum_integer_digits
         kwargs["maximum_integer_digits"] = self.maximum_integer_digits
         kwargs["negative_prefix"] = self.negative_prefix
-        kwargs["positive_prefix"] = self.positive_prefix
-        kwargs["negative_suffix"] = self.negative_suffix
-        kwargs["positive_suffix"] = self.positive_suffix
+        if self.positive_prefix is not None:
+            kwargs["positive_prefix"] = self.positive_prefix
+        if self.negative_suffix is not None:
+            kwargs["negative_suffix"] = self.negative_suffix
+        if self.positive_suffix is not None:
+            kwargs["positive_suffix"] = self.positive_suffix
         kwargs["show_thousands_grouping"] = self.show_thousands_grouping
         kwargs["notation"] = xtce_1_2.FloatingPointNotationType(self.notation)
         return kwargs
 
     def _to_v1_3_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
         kwargs = super()._to_v1_3_kwargs(policy)
-        kwargs["number_base"] = xtce_1_3.RadixType(self.number_base.value)
-        kwargs["minimum_fraction_digits"] = self.minimum_fraction_digits
+        if self.number_base is not None:
+            kwargs["number_base"] = xtce_1_3.RadixType(self.number_base.value)
+        if self.minimum_fraction_digits is not None:
+            kwargs["minimum_fraction_digits"] = self.minimum_fraction_digits
         kwargs["maximum_fraction_digits"] = self.maximum_fraction_digits
-        kwargs["minimum_integer_digits"] = self.minimum_integer_digits
+        if self.minimum_integer_digits is not None:
+            kwargs["minimum_integer_digits"] = self.minimum_integer_digits
         kwargs["maximum_integer_digits"] = self.maximum_integer_digits
         kwargs["negative_prefix"] = self.negative_prefix
-        kwargs["positive_prefix"] = self.positive_prefix
-        kwargs["negative_suffix"] = self.negative_suffix
-        kwargs["positive_suffix"] = self.positive_suffix
+        if self.positive_prefix is not None:
+            kwargs["positive_prefix"] = self.positive_prefix
+        if self.negative_suffix is not None:
+            kwargs["negative_suffix"] = self.negative_suffix
+        if self.positive_suffix is not None:
+            kwargs["positive_suffix"] = self.positive_suffix
         kwargs["show_thousands_grouping"] = self.show_thousands_grouping
         kwargs["notation"] = xtce_1_3.FloatingPointNotationType(self.notation)
         return kwargs
 
 
-class ToString(XtceBaseModel):
+class ToString(OptionalNameDescriptionBase):
     """Define how a numeric value should be displayed as a string."""
 
-    number_format: NumberFormat | ValueEnumeration | FloatRange
+    number_format: (
+        NumberFormat
+        | ValueEnumeration
+        | FloatRange
+        | Annotated[list[ValueEnumeration | FloatRange], Field(min_length=1)]
+    )
     """The number format to use when converting the numeric value to a string.
 
     Type compatibility:
         - `NumberFormat`: All versions.
         - `ValueEnumeration`: XTCE 1.1.
         - `FloatRange`: XTCE 1.1.
+        - A list of enumerations and ranges: XTCE 1.1.
+
+    Names and descriptions are only supported by XTCE 1.1.
+    A one-entry list is imported as the equivalent single entry.
 
     """
 
@@ -765,36 +781,84 @@ class ToString(XtceBaseModel):
     @classmethod
     def _from_v1_1_kwargs(cls, obj: xtce_1_1.NumberToStringType) -> dict[str, Any]:
         kwargs = super()._from_v1_1_kwargs(obj)
-        # XTCE 1.1 models this as a list (even though only one entry is meaningful)
-        choice = unwrap(obj.choice[0]) if obj.choice else None
-        kwargs["number_format"] = (
-            NumberFormat._from_v1_1(choice)
-            if isinstance(choice, xtce_1_1.NumberToStringType.NumberFormat)
-            else ValueEnumeration._from_v1_1(choice)
-            if isinstance(choice, xtce_1_1.ValueEnumerationType)
-            else FloatRange._from_v1_1(choice)
-        )
+        if not obj.choice:
+            raise ValueError("invalid XTCE XML: missing number format or enumeration")
+        if isinstance(obj.choice[0], xtce_1_1.NumberToStringType.NumberFormat):
+            if len(obj.choice) != 1:
+                raise ValueError("invalid XTCE XML: number format cannot be combined")
+            kwargs["number_format"] = NumberFormat._from_v1_1(obj.choice[0])
+        else:
+            choices: list[ValueEnumeration | FloatRange] = []
+            for choice in obj.choice:
+                if isinstance(choice, xtce_1_1.ValueEnumerationType):
+                    choices.append(ValueEnumeration._from_v1_1(choice))
+                elif isinstance(choice, xtce_1_1.FloatRangeType):
+                    choices.append(FloatRange._from_v1_1(choice))
+                else:
+                    raise ValueError(
+                        "invalid XTCE XML: number format cannot be combined"
+                    )
+            kwargs["number_format"] = choices[0] if len(choices) == 1 else choices
         return kwargs
 
     @classmethod
     def _from_v1_2_kwargs(cls, obj: xtce_1_2.ToStringType) -> dict[str, Any]:
-        kwargs = super()._from_v1_2_kwargs(obj)
+        kwargs: dict[str, Any] = {}
         kwargs["number_format"] = NumberFormat._from_v1_2(obj.number_format)
         return kwargs
 
     @classmethod
     def _from_v1_3_kwargs(cls, obj: xtce_1_3.ToStringType) -> dict[str, Any]:
-        kwargs = super()._from_v1_3_kwargs(obj)
+        kwargs: dict[str, Any] = {}
         kwargs["number_format"] = NumberFormat._from_v1_3(obj.number_format)
         return kwargs
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
         kwargs = super()._to_v1_1_kwargs(policy)
-        # XTCE 1.1 models this as a list (even though only one entry is meaningful)
-        kwargs["choice"] = [self.number_format._to_v1_1(policy)]
+        choices = (
+            self.number_format
+            if isinstance(self.number_format, list)
+            else [self.number_format]
+        )
+        kwargs["choice"] = [choice._to_v1_1(policy) for choice in choices]
         return kwargs
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        self._enforce_unsupported_field(
+            field_name="name",
+            current_value=self.name,
+            target_version=XtceVersion.V1_2,
+            policy=policy,
+            empty_value=None,
+        )
+        self._enforce_unsupported_field(
+            field_name="short_description",
+            current_value=self.short_description,
+            target_version=XtceVersion.V1_2,
+            policy=policy,
+            empty_value=None,
+        )
+        self._enforce_unsupported_field(
+            field_name="long_description",
+            current_value=self.long_description,
+            target_version=XtceVersion.V1_2,
+            policy=policy,
+            empty_value=None,
+        )
+        self._enforce_unsupported_field(
+            field_name="aliases",
+            current_value=self.aliases,
+            target_version=XtceVersion.V1_2,
+            policy=policy,
+            empty_value=[],
+        )
+        self._enforce_unsupported_field(
+            field_name="ancillary_data",
+            current_value=self.ancillary_data,
+            target_version=XtceVersion.V1_2,
+            policy=policy,
+            empty_value=[],
+        )
         number_format = self._enforce_restricted_type(
             field_name="number_format",
             current_value=self.number_format,
@@ -804,11 +868,46 @@ class ToString(XtceBaseModel):
             require_match=True,
         )
 
-        kwargs = super()._to_v1_2_kwargs(policy)
+        kwargs: dict[str, Any] = {}
         kwargs["number_format"] = number_format._to_v1_2(policy)
         return kwargs
 
     def _to_v1_3_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        self._enforce_unsupported_field(
+            field_name="name",
+            current_value=self.name,
+            target_version=XtceVersion.V1_3,
+            policy=policy,
+            empty_value=None,
+        )
+        self._enforce_unsupported_field(
+            field_name="short_description",
+            current_value=self.short_description,
+            target_version=XtceVersion.V1_3,
+            policy=policy,
+            empty_value=None,
+        )
+        self._enforce_unsupported_field(
+            field_name="long_description",
+            current_value=self.long_description,
+            target_version=XtceVersion.V1_3,
+            policy=policy,
+            empty_value=None,
+        )
+        self._enforce_unsupported_field(
+            field_name="aliases",
+            current_value=self.aliases,
+            target_version=XtceVersion.V1_3,
+            policy=policy,
+            empty_value=[],
+        )
+        self._enforce_unsupported_field(
+            field_name="ancillary_data",
+            current_value=self.ancillary_data,
+            target_version=XtceVersion.V1_3,
+            policy=policy,
+            empty_value=[],
+        )
         number_format = self._enforce_restricted_type(
             field_name="number_format",
             current_value=self.number_format,
@@ -818,7 +917,7 @@ class ToString(XtceBaseModel):
             require_match=True,
         )
 
-        kwargs = super()._to_v1_3_kwargs(policy)
+        kwargs: dict[str, Any] = {}
         kwargs["number_format"] = number_format._to_v1_3(policy)
         return kwargs
 
@@ -1947,10 +2046,25 @@ class ArrayData(NameDescriptionBase, ABC):
     """A Unix-like path to the data type that defines the array elements."""
 
     initial_value: (
-        list[int | float | str | bool | bytes | datetime.timedelta | datetime.datetime]
+        list[
+            int
+            | float
+            | str
+            | bool
+            | bytes
+            | datetime.timedelta
+            | datetime.datetime
+            | list[XtceInitialValue]
+            | dict[str, XtceInitialValue]
+        ]
         | None
     ) = None
-    """The initial value of the array data type."""
+    """The initial value of the array data type.
+
+    JSON strings remain strings on import. Bytes and time values are exported as
+    strings and cannot be recovered without resolving the referenced data type.
+
+    """
 
     # TODO validate that the initial value contents match the array type
 
@@ -1974,14 +2088,11 @@ class ArrayData(NameDescriptionBase, ABC):
     def _from_v1_3_kwargs(cls, obj: xtce_1_3.ArrayDataTypeType) -> dict[str, Any]:
         kwargs = super()._from_v1_3_kwargs(obj)
         kwargs["array_type_ref"] = XtcePath(obj.array_type_ref)
-        # The initial value is just a string in the XML representation, need to parse
-        # to list. Pydantic will handle validation if necessary
-        # TODO may need some better validation here
-        kwargs["initial_value"] = (
-            [coerce(e) for e in json.loads(obj.initial_value)]
-            if obj.initial_value is not None
-            else None
-        )
+        if obj.initial_value is not None:
+            initial_value = json.loads(obj.initial_value)
+            if not isinstance(initial_value, list):
+                raise ValueError("array initial_value must be a JSON array")
+            kwargs["initial_value"] = initial_value
         return kwargs
 
     def _to_v1_1_kwargs(
@@ -1989,10 +2100,6 @@ class ArrayData(NameDescriptionBase, ABC):
         policy: DowngradePolicy,
         number_of_dimensions: int,
     ) -> dict[str, Any]:
-        # XTCE 1.1 defines this as NameReferenceType
-        validator = require_regex(NAME_REF_NO_PATH)
-        validator(self.array_type_ref)
-
         self._enforce_unsupported_field(
             field_name="initial_value",
             current_value=self.initial_value,
@@ -2009,10 +2116,6 @@ class ArrayData(NameDescriptionBase, ABC):
         return kwargs
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
-        # XTCE 1.2 defines this as NameReferenceType
-        validator = require_regex(NAME_REF_NO_PATH)
-        validator(self.array_type_ref)
-
         self._enforce_unsupported_field(
             field_name="initial_value",
             current_value=self.initial_value,
@@ -2029,7 +2132,7 @@ class ArrayData(NameDescriptionBase, ABC):
         kwargs = super()._to_v1_3_kwargs(policy)
         kwargs["array_type_ref"] = str(self.array_type_ref)
         kwargs["initial_value"] = (
-            json.dumps([uncoerce(e) for e in self.initial_value])
+            json.dumps(self.initial_value, default=json_initial_value, allow_nan=False)
             if self.initial_value is not None
             else None
         )
@@ -2092,15 +2195,18 @@ class Member(NameDescriptionBase):
         return kwargs
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
-        # XTCE 1.1 defines this as NameReferenceType
-        validator = require_regex(NAME_REF_NO_PATH)
-        validator(self.type_ref)
-
         # Because Member in XTCE 1.1 does not inherit from NameDescriptionType, need to
         # enforce that NameDescriptionBase fields are handled accordingly
         self._enforce_unsupported_field(
             field_name="short_description",
             current_value=self.short_description,
+            target_version=XtceVersion.V1_1,
+            policy=policy,
+            empty_value=None,
+        )
+        self._enforce_unsupported_field(
+            field_name="long_description",
+            current_value=self.long_description,
             target_version=XtceVersion.V1_1,
             policy=policy,
             empty_value=None,
@@ -2133,10 +2239,6 @@ class Member(NameDescriptionBase):
         return kwargs
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
-        # XTCE 1.2 defines this as NameReferenceType
-        validator = require_regex(NAME_REF_NO_PATH)
-        validator(self.type_ref)
-
         kwargs = super()._to_v1_2_kwargs(policy)
         kwargs["type_ref"] = str(self.type_ref)
         kwargs["initial_value"] = (
@@ -2162,14 +2264,24 @@ class AggregateData(NameDescriptionBase, ABC):
     initial_value: (
         dict[
             str,
-            int | float | str | bool | bytes | datetime.timedelta | datetime.datetime,
+            int
+            | float
+            | str
+            | bool
+            | bytes
+            | datetime.timedelta
+            | datetime.datetime
+            | list[XtceInitialValue]
+            | dict[str, XtceInitialValue],
         ]
         | None
     ) = None
     """Initial values for the aggregate data type, keyed by member name.
 
     Initial values defined in the `Member` objects will override these defaults. These
-    may recurse into nested aggregates.
+    may recurse into nested aggregates. JSON strings remain strings on import. Bytes
+    and time values are exported as strings and cannot be recovered without resolving
+    the referenced member type.
 
     """
 
@@ -2199,11 +2311,11 @@ class AggregateData(NameDescriptionBase, ABC):
         kwargs["members"] = [
             Member._from_v1_3_kwargs(m) for m in obj.member_list.member
         ]
-        kwargs["initial_value"] = (
-            {k: coerce(v) for k, v in json.loads(obj.initial_value).items()}
-            if obj.initial_value is not None
-            else None
-        )
+        if obj.initial_value is not None:
+            initial_value = json.loads(obj.initial_value)
+            if not isinstance(initial_value, dict):
+                raise ValueError("aggregate initial_value must be a JSON object")
+            kwargs["initial_value"] = initial_value
         return kwargs
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
@@ -2254,7 +2366,7 @@ class AggregateData(NameDescriptionBase, ABC):
             required=True,
         )
         kwargs["initial_value"] = (
-            json.dumps({k: uncoerce(v) for k, v in self.initial_value.items()})
+            json.dumps(self.initial_value, default=json_initial_value, allow_nan=False)
             if self.initial_value is not None
             else None
         )

@@ -559,7 +559,6 @@ class Basis(StrEnum):
     PER_CONTAINER_UPDATE = "perContainerUpdate"
     """The rate is measured per container update."""
 
-
 class PcmType(StrEnum):
     """The type of PCM encoding.
 
@@ -591,7 +590,6 @@ class PcmType(StrEnum):
     BI_PHASE_S = "BiPhaseS"
     """Bi-phase-space encoding."""
 
-
 class FlagBit(StrEnum):
     """The type of bits used in a flag.
 
@@ -607,7 +605,6 @@ class FlagBit(StrEnum):
     ONES = "ones"
     """The flag is composed of ones."""
 
-
 class ReferencePoint(StrEnum):
     """The reference point from which the bits are counted.
 
@@ -622,7 +619,6 @@ class ReferencePoint(StrEnum):
 
     END = "end"
     """The end of the reference."""
-
 
 class ChecksumType(StrEnum):
     """The available checksum types."""
@@ -676,7 +672,6 @@ class ParityForm(StrEnum):
     ODD = "Odd"
     """Odd parity."""
 
-
 class MathOperator(StrEnum):
     """Mathematical operators used in math operations.
 
@@ -713,10 +708,8 @@ class MathOperator(StrEnum):
 
     POWER = "^"
     """Power function: ``x1 x2 -- x1**x2``."""
-
     REVERSE_POWER = "y^x"
     """Reverse power function: ``x1 x2 -- x2**x1``."""
-
     MIN = "min"
     """Minimum of two values: ``x1 x2 -- min(x1, x2)``."""
 
@@ -755,40 +748,58 @@ class MathOperator(StrEnum):
 
     TAN = "tan"
     """Tangent in radians: ``x -- tan(x)``."""
+
     ACOS = "acos"
     """Arccosine in radians: ``x -- acos(x)``."""
+
     ASIN = "asin"
     """Arcsine in radians: ``x -- asin(x)``."""
+
     ATAN = "atan"
     """Arctangent in radians: ``x -- atan(x)``."""
+
     ATAN2 = "atan2"
     """Two-argument arctangent in radians: ``x1 x2 -- atan2(x2, x1)``."""
+
     COSH = "cosh"
     """Hyperbolic cosine: ``x -- cosh(x)``."""
+
     SINH = "sinh"
     """Hyperbolic sine: ``x -- sinh(x)``."""
+
     TANH = "tanh"
     """Hyperbolic tangent: ``x -- tanh(x)``."""
+
     ACOSH = "acosh"
     """Hyperbolic arccosine: ``x -- acosh(x)``."""
+
     ASINH = "asinh"
     """Hyperbolic arcsine: ``x -- asinh(x)``."""
+
     ATANH = "atanh"
     """Hyperbolic arctangent: ``x -- atanh(x)``."""
+
     DROP = "drop"
     """Remove the top item from the stack: ``x --``."""
+
     DUP = "dup"
     """Duplicate the top item on the stack: ``x -- x x``."""
+
     OVER = "over"
     """Duplicate the second item onto the top of the stack: ``x1 x2 -- x1 x2 x1``."""
+
     SWAP = "swap"
     """Swap the top two stack items: ``x1 x2 -- x2 x1``."""
+
     LEFT_SHIFT = "<<"
     """Signed bitwise left shift: ``x1 x2 -- x1 << x2``."""
+
     RIGHT_SHIFT = ">>"
     """Signed bitwise right shift: ``x1 x2 -- x1 >> x2``."""
+
     BITWISE_AND = "&"
     """Bitwise and: ``x1 x2 -- x1 & x2``."""
+
     BITWISE_OR = "|"
     """Bitwise or: ``x1 x2 -- x1 | x2``."""
 
@@ -801,10 +812,8 @@ class MathOperator(StrEnum):
     The result can only be 0 or 1.
 
     """
-
     LOGICAL_AND = "&&"
     """Logical and: ``x1 x2 -- x1 && x2``."""
-
     LOGICAL_OR = "||"
     """Logical or: ``x1 x2 -- x1 || x2``."""
 
@@ -888,7 +897,6 @@ class MathOperator(StrEnum):
         }:
             return 2
         raise ValueError(f"unknown operator: {self}")
-
     @property
     def pushed_operands(self) -> int:
         """The number of results this operator pushes back onto the stack."""
@@ -901,19 +909,21 @@ class MathOperator(StrEnum):
         if self == self.OVER:
             return 3  # (x1 x2 -- x1 x2 x1)
         return 1
-
-
 class ComparisonOperator(StrEnum):
     """Comparison operators for use in conditions."""
 
     EQ = "=="
     """Equal to."""
+
     NEQ = "!="
     """Not equal to."""
+
     LT = "<"
     """Less than."""
+
     LTE = "<="
     """Less than or equal to."""
+
     GT = ">"
     """Greater than."""
 
@@ -946,7 +956,6 @@ class ComparisonOperator(StrEnum):
         self, policy: DowngradePolicy = DowngradePolicy.STRICT
     ) -> xtce_1_3.ComparisonOperatorsType:
         return xtce_1_3.ComparisonOperatorsType(self.value)
-
     @property
     def func(self) -> Callable[[Any, Any], bool]:
         """Return the Python operator module function for this comparison."""
@@ -963,11 +972,8 @@ class ComparisonOperator(StrEnum):
     def __call__(self, left: Any, right: Any) -> bool:
         """Evaluate this comparison operator for two operands."""
         return self.func(left, right)
-
-
 class Radix(StrEnum):
     """Define the radix for numerical values."""
-
     DECIMAL = "Decimal"
     """Decimal radix (i.e. 1, 2, 3, ...)."""
 
@@ -979,7 +985,6 @@ class Radix(StrEnum):
 
     BINARY = "Binary"
     """Binary radix (i.e. 0b1, 0b10, 0b11, ...)."""
-
 
 class FloatingPointNotation(StrEnum):
     """Define the notation to use for floating point numbers."""
@@ -993,10 +998,8 @@ class FloatingPointNotation(StrEnum):
     ENGINEERING = "engineering"
     """Engineering floating point notation (e.g., 123.45e0)."""
 
-
 class EpochTime(StrEnum):
     """Union values of common epoch definitions for document convenience."""
-
     TAI = "TAI"
     J2000 = "J2000"
     UNIX = "UNIX"

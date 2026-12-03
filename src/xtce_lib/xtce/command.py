@@ -1,8 +1,11 @@
 """Command models."""
 
+# TODO update docstrings
+
 from __future__ import annotations
 
 import datetime
+import json
 from decimal import Decimal
 from typing import Annotated, Any
 
@@ -18,7 +21,10 @@ from xtce_lib.generated import xtce_1_1, xtce_1_2, xtce_1_3
 from ._base import XtceBaseModel
 from ._pattern import EXPD_NAME_REF_NO_PATH, EXPD_NAME_REF_W_PATH, NAME_REF_W_PATH
 from ._util import (
+    XtceInitialValue,
     coerce,
+    json_initial_value,
+    reject_json_constant,
     timedelta_to_xml_duration,
     uncoerce,
     xml_duration_to_timedelta,
@@ -82,21 +88,39 @@ class Argument(NameDescriptionBase):
         | datetime.timedelta
         | datetime.datetime
         | list[
-            int | float | str | bool | bytes | datetime.timedelta | datetime.datetime
+            int
+            | float
+            | str
+            | bool
+            | bytes
+            | datetime.timedelta
+            | datetime.datetime
+            | list[XtceInitialValue]
+            | dict[str, XtceInitialValue]
         ]
         | dict[
             str,
-            int | float | str | bool | bytes | datetime.timedelta | datetime.datetime,
+            int
+            | float
+            | str
+            | bool
+            | bytes
+            | datetime.timedelta
+            | datetime.datetime
+            | list[XtceInitialValue]
+            | dict[str, XtceInitialValue],
         ]
         | None
     ) = None
-    """The initial value of the argument."""
+    """The initial value of the argument.
 
+    XTCE 1.3 import interprets valid JSON arrays and objects as composite values,
+    even when the referenced type is a string. JSON strings within composites remain
+    strings, bytes and time values cannot be recovered without resolving their types.
+    """
     _v1_1_type = xtce_1_1.MetaCommandType.ArgumentList.Argument
     _v1_2_type = xtce_1_2.ArgumentType
     _v1_3_type = xtce_1_3.ArgumentType
-
-    # TODO need handling for lists/dicts
 
     @classmethod
     def _from_v1_1_kwargs(
@@ -122,30 +146,60 @@ class Argument(NameDescriptionBase):
     def _from_v1_3_kwargs(cls, obj: xtce_1_3.ArgumentType) -> dict[str, Any]:
         kwargs = super()._from_v1_3_kwargs(obj)
         kwargs["argument_type_ref"] = XtcePath(obj.argument_type_ref)
-        kwargs["initial_value"] = (
-            coerce(obj.initial_value) if obj.initial_value is not None else None
-        )
+        if obj.initial_value is not None:
+            value = obj.initial_value
+            if value.lstrip().startswith(("[", "{")):
+                try:
+                    parsed = json.loads(value, parse_constant=reject_json_constant)
+                except ValueError:
+                    parsed = None
+                if isinstance(parsed, (list, dict)):
+                    kwargs["initial_value"] = parsed
+                else:
+                    kwargs["initial_value"] = coerce(value)
+            else:
+                kwargs["initial_value"] = coerce(value)
+        else:
+            kwargs["initial_value"] = None
         return kwargs
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        if isinstance(self.initial_value, (list, dict)):
+            self._enforce_unsupported_field(
+                field_name="initial_value",
+                current_value=self.initial_value,
+                target_version=XtceVersion.V1_1,
+                policy=policy,
+            )
         kwargs = super()._to_v1_1_kwargs(policy)
         kwargs["argument_type_ref"] = str(self.argument_type_ref)
         if self.initial_value is None:
             initial_value = None
         elif isinstance(self.initial_value, (list, dict)):
-            initial_value = str(self.initial_value)
+            initial_value = None
+        elif isinstance(self.initial_value, bool):
+            initial_value = str(self.initial_value).lower()
         else:
             initial_value = uncoerce(self.initial_value)
         kwargs["initial_value"] = initial_value
         return kwargs
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        if isinstance(self.initial_value, (list, dict)):
+            self._enforce_unsupported_field(
+                field_name="initial_value",
+                current_value=self.initial_value,
+                target_version=XtceVersion.V1_2,
+                policy=policy,
+            )
         kwargs = super()._to_v1_2_kwargs(policy)
         kwargs["argument_type_ref"] = str(self.argument_type_ref)
         if self.initial_value is None:
             initial_value = None
         elif isinstance(self.initial_value, (list, dict)):
-            initial_value = str(self.initial_value)
+            initial_value = None
+        elif isinstance(self.initial_value, bool):
+            initial_value = str(self.initial_value).lower()
         else:
             initial_value = uncoerce(self.initial_value)
         kwargs["initial_value"] = initial_value
@@ -157,7 +211,11 @@ class Argument(NameDescriptionBase):
         if self.initial_value is None:
             initial_value = None
         elif isinstance(self.initial_value, (list, dict)):
-            initial_value = str(self.initial_value)
+            initial_value = json.dumps(
+                self.initial_value, default=json_initial_value, allow_nan=False
+            )
+        elif isinstance(self.initial_value, bool):
+            initial_value = str(self.initial_value).lower()
         else:
             initial_value = uncoerce(self.initial_value)
         kwargs["initial_value"] = initial_value
@@ -212,19 +270,31 @@ class ArgumentAssignment(XtceBaseModel):
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
         kwargs = super()._to_v1_1_kwargs(policy)
         kwargs["argument_name"] = str(self.name)
-        kwargs["argument_value"] = uncoerce(self.value)
+        kwargs["argument_value"] = (
+            str(self.value).lower()
+            if isinstance(self.value, bool)
+            else uncoerce(self.value)
+        )
         return kwargs
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
         kwargs = super()._to_v1_2_kwargs(policy)
         kwargs["argument_name"] = str(self.name)
-        kwargs["argument_value"] = uncoerce(self.value)
+        kwargs["argument_value"] = (
+            str(self.value).lower()
+            if isinstance(self.value, bool)
+            else uncoerce(self.value)
+        )
         return kwargs
 
     def _to_v1_3_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
         kwargs = super()._to_v1_3_kwargs(policy)
         kwargs["argument_name"] = str(self.name)
-        kwargs["argument_value"] = uncoerce(self.value)
+        kwargs["argument_value"] = (
+            str(self.value).lower()
+            if isinstance(self.value, bool)
+            else uncoerce(self.value)
+        )
         return kwargs
 
 
@@ -377,6 +447,13 @@ class TransmissionConstraint(MatchCriteria):
         cls, obj: xtce_1_3.TransmissionConstraintType
     ) -> dict[str, Any]:
         kwargs = super()._from_v1_3_kwargs(obj)
+        if (
+            obj.argument_restriction_list is not None
+            and not obj.argument_restriction_list.argument_assignment
+        ):
+            raise ValueError(
+                "invalid XTCE XML: argument restriction list must not be empty"
+            )
         kwargs["argument_restrictions"] = (
             [
                 ArgumentAssignment._from_v1_3(a)
@@ -445,7 +522,10 @@ class TransmissionConstraint(MatchCriteria):
 
 
 class Significance(XtceBaseModel):
-    """Define the significance of a meta command."""
+    """Define the significance of a meta command.
+
+    XTCE 1.1 consequence levels without a model equivalent cannot be imported.
+    """
 
     space_system_at_risk: Annotated[
         XtcePath | None, AfterValidator(require_regex(NAME_REF_W_PATH))
@@ -475,13 +555,13 @@ class Significance(XtceBaseModel):
             else None
         )
         kwargs["reason_for_warning"] = obj.reason_for_warning
-        if obj.consequence_level is not None:
-            try:
-                consequence_level = ConsequenceLevel(obj.consequence_level.value)
-            except ValueError:
-                consequence_level = ConsequenceLevel.NORMAL
-        else:
+        if obj.consequence_level in (
+            None,
+            xtce_1_1.SignificanceTypeConsequenceLevel.NONE,
+        ):
             consequence_level = ConsequenceLevel.NORMAL
+        else:
+            consequence_level = ConsequenceLevel(obj.consequence_level.value)
         kwargs["consequence_level"] = consequence_level
         return kwargs
 
@@ -518,7 +598,7 @@ class Significance(XtceBaseModel):
         )
         kwargs["reason_for_warning"] = self.reason_for_warning
 
-        self._enforce_restricted_value(
+        consequence_level = self._enforce_restricted_value(
             field_name="consequence_level",
             current_value=self.consequence_level,
             allowed_values={
@@ -527,14 +607,13 @@ class Significance(XtceBaseModel):
             },
             target_version=XtceVersion.V1_1,
             policy=policy,
+            fallback=ConsequenceLevel.NORMAL,
         )
-        try:
-            consequence_level = xtce_1_1.SignificanceTypeConsequenceLevel(
-                self.consequence_level.value
-            )
-        except ValueError:
-            consequence_level = xtce_1_1.SignificanceTypeConsequenceLevel.NONE
-        kwargs["consequence_level"] = consequence_level
+        kwargs["consequence_level"] = (
+            xtce_1_1.SignificanceTypeConsequenceLevel.NONE
+            if consequence_level == ConsequenceLevel.NORMAL
+            else xtce_1_1.SignificanceTypeConsequenceLevel(consequence_level.value)
+        )
         return kwargs
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
@@ -771,7 +850,10 @@ class ParameterToSet(ParameterRef):
     """Define a parameter to set after a command has been verified."""
 
     derivation_or_new_value: str | ArgumentMathOperation | None = None
-    """The derivation or new value to set for the parameter."""
+    """The derivation or new value to set for the parameter.
+
+    A value is required when importing or exporting XTCE.
+    """
 
     set_on_verification: VerifierType = VerifierType.COMPLETE
     """The verification stage at which the parameter should be set."""
@@ -784,6 +866,8 @@ class ParameterToSet(ParameterRef):
     def _from_v1_1_kwargs(
         cls, obj: xtce_1_1.MetaCommandType.ParameterToSetList.ParameterToSet
     ) -> dict[str, Any]:
+        if obj.choice is None:
+            raise ValueError("invalid XTCE XML: parameter to set choice is None")
         kwargs = super()._from_v1_1_kwargs(obj)
         kwargs["derivation_or_new_value"] = (
             ArgumentMathOperation._from_v1_1(obj.choice)
@@ -795,6 +879,8 @@ class ParameterToSet(ParameterRef):
 
     @classmethod
     def _from_v1_2_kwargs(cls, obj: xtce_1_2.ParameterToSetType) -> dict[str, Any]:
+        if obj.choice is None:
+            raise ValueError("invalid XTCE XML: parameter to set choice is None")
         kwargs = super()._from_v1_2_kwargs(obj)
         kwargs["derivation_or_new_value"] = (
             ArgumentMathOperation._from_v1_2(obj.choice)
@@ -806,6 +892,8 @@ class ParameterToSet(ParameterRef):
 
     @classmethod
     def _from_v1_3_kwargs(cls, obj: xtce_1_3.ParameterToSetType) -> dict[str, Any]:
+        if obj.choice is None:
+            raise ValueError("invalid XTCE XML: parameter to set choice is None")
         kwargs = super()._from_v1_3_kwargs(obj)
         kwargs["derivation_or_new_value"] = (
             ArgumentMathOperation._from_v1_3(obj.choice)
@@ -816,6 +904,8 @@ class ParameterToSet(ParameterRef):
         return kwargs
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        if self.derivation_or_new_value is None:
+            raise ValueError("parameter to set requires a derivation or new value")
         kwargs = super()._to_v1_1_kwargs(policy)
         kwargs["choice"] = (
             self.derivation_or_new_value._to_v1_1(policy)
@@ -828,6 +918,8 @@ class ParameterToSet(ParameterRef):
         return kwargs
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        if self.derivation_or_new_value is None:
+            raise ValueError("parameter to set requires a derivation or new value")
         kwargs = super()._to_v1_2_kwargs(policy)
         kwargs["choice"] = (
             self.derivation_or_new_value._to_v1_2(policy)
@@ -840,6 +932,8 @@ class ParameterToSet(ParameterRef):
         return kwargs
 
     def _to_v1_3_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        if self.derivation_or_new_value is None:
+            raise ValueError("parameter to set requires a derivation or new value")
         kwargs = super()._to_v1_3_kwargs(policy)
         kwargs["choice"] = (
             self.derivation_or_new_value._to_v1_3(policy)
@@ -1454,7 +1548,9 @@ class MetaCommandStep(XtceBaseModel):
             converter=lambda a: (
                 xtce_1_1.CommandMetaDataType.MetaCommandSet.BlockMetaCommand.MetaCommandStepList.MetaCommandStep.ArgumentList.Argument(
                     name=str(a.name),
-                    value=uncoerce(a.value),
+                    value=str(a.value).lower()
+                    if isinstance(a.value, bool)
+                    else uncoerce(a.value),
                 )
             ),
         )
@@ -1530,6 +1626,8 @@ class BlockMetaCommand(NameDescriptionBase):
         return kwargs
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        if not self.meta_command_steps:
+            raise ValueError("meta_command_steps must not be empty")
         kwargs = super()._to_v1_1_kwargs(policy)
         kwargs["meta_command_step_list"] = self._build_set(
             items=self.meta_command_steps,
@@ -1540,6 +1638,8 @@ class BlockMetaCommand(NameDescriptionBase):
         return kwargs
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        if not self.meta_command_steps:
+            raise ValueError("meta_command_steps must not be empty")
         kwargs = super()._to_v1_2_kwargs(policy)
         kwargs["meta_command_step_list"] = self._build_set(
             items=self.meta_command_steps,
@@ -1550,6 +1650,8 @@ class BlockMetaCommand(NameDescriptionBase):
         return kwargs
 
     def _to_v1_3_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        if not self.meta_command_steps:
+            raise ValueError("meta_command_steps must not be empty")
         kwargs = super()._to_v1_3_kwargs(policy)
         kwargs["meta_command_step_list"] = self._build_set(
             items=self.meta_command_steps,
@@ -1615,7 +1717,7 @@ class CommandMetadata(XtceBaseModel):
         default_factory=list,
     )
     """A list of command definitions with their arguments, parameters, and container
-    encoding descriptions.
+    encoding descriptions. At least one command is required for XTCE 1.1 export.
     """
 
     # TODO validate the reference is a MetaCommand
@@ -1651,6 +1753,9 @@ class CommandMetadata(XtceBaseModel):
 
     @classmethod
     def _from_v1_1_kwargs(cls, obj: xtce_1_1.CommandMetaDataType) -> dict[str, Any]:
+        meta_command_set = getattr(obj, "meta_command_set", None)
+        if meta_command_set is None or not meta_command_set.choice:
+            raise ValueError("invalid XTCE XML: meta command set must not be empty")
         kwargs = super()._from_v1_1_kwargs(obj)
         kwargs["parameter_types"] = (
             [
@@ -1764,6 +1869,8 @@ class CommandMetadata(XtceBaseModel):
 
     @classmethod
     def _from_v1_2_kwargs(cls, obj: xtce_1_2.CommandMetaDataType) -> dict[str, Any]:
+        if obj.meta_command_set is not None and not obj.meta_command_set.choice:
+            raise ValueError("invalid XTCE XML: meta command set must not be empty")
         kwargs = super()._from_v1_2_kwargs(obj)
         kwargs["parameter_types"] = (
             [
@@ -1873,6 +1980,8 @@ class CommandMetadata(XtceBaseModel):
 
     @classmethod
     def _from_v1_3_kwargs(cls, obj: xtce_1_3.CommandMetaDataType) -> dict[str, Any]:
+        if obj.meta_command_set is not None and not obj.meta_command_set.choice:
+            raise ValueError("invalid XTCE XML: meta command set must not be empty")
         kwargs = super()._from_v1_3_kwargs(obj)
         kwargs["parameter_types"] = (
             [
@@ -1981,6 +2090,8 @@ class CommandMetadata(XtceBaseModel):
         return kwargs
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        if not self.meta_commands:
+            raise ValueError("meta_commands must not be empty in XTCE 1.1")
         kwargs = super()._to_v1_1_kwargs(policy)
         kwargs["parameter_type_set"] = self._build_set(
             items=self.parameter_types,
@@ -2017,13 +2128,13 @@ class CommandMetadata(XtceBaseModel):
         kwargs["stream_set"] = self._build_set(
             items=self.streams,
             set_class=xtce_1_1.StreamSetType,
-            kwarg_name="stream",
+            kwarg_name="choice",
             converter=lambda s: s._to_v1_1(policy),
         )
         kwargs["algorithm_set"] = self._build_set(
             items=self.algorithms,
             set_class=xtce_1_1.AlgorithmSetType,
-            kwarg_name="algorithm",
+            kwarg_name="choice",
             converter=lambda a: a._to_v1_1(policy),
         )
         return kwargs
@@ -2065,13 +2176,13 @@ class CommandMetadata(XtceBaseModel):
         kwargs["stream_set"] = self._build_set(
             items=self.streams,
             set_class=xtce_1_2.StreamSetType,
-            kwarg_name="stream",
+            kwarg_name="choice",
             converter=lambda s: s._to_v1_2(policy),
         )
         kwargs["algorithm_set"] = self._build_set(
             items=self.algorithms,
             set_class=xtce_1_2.AlgorithmSetType,
-            kwarg_name="algorithm",
+            kwarg_name="choice",
             converter=lambda a: a._to_v1_2(policy),
         )
         return kwargs
@@ -2113,13 +2224,13 @@ class CommandMetadata(XtceBaseModel):
         kwargs["stream_set"] = self._build_set(
             items=self.streams,
             set_class=xtce_1_3.StreamSetType,
-            kwarg_name="stream",
+            kwarg_name="choice",
             converter=lambda s: s._to_v1_3(policy),
         )
         kwargs["algorithm_set"] = self._build_set(
             items=self.algorithms,
             set_class=xtce_1_3.AlgorithmSetType,
-            kwarg_name="algorithm",
+            kwarg_name="choice",
             converter=lambda a: a._to_v1_3(policy),
         )
         return kwargs

@@ -1,5 +1,6 @@
 """Telemetry models."""
 
+import re
 from typing import Any
 
 from pydantic import Field
@@ -9,6 +10,7 @@ from xtce_lib.exceptions import DowngradePolicy
 from xtce_lib.generated import xtce_1_1, xtce_1_2, xtce_1_3
 
 from ._base import XtceBaseModel
+from ._pattern import NAME_REF_NO_PATH
 from .algorithm import InputOutputTriggerAlgorithm, MathAlgorithm
 from .common import NameDescriptionBase, OptionalNameDescriptionBase
 from .condition import MatchCriteria
@@ -28,6 +30,14 @@ from .parameter import (
 )
 from .reference import ContainerRef, ParameterRef
 from .stream import CustomStream, FixedFrameStream, VariableFrameStream
+
+
+def _validate_modern_message_set_name(name: str | None) -> None:
+    """Validate the NameType restriction used by XTCE 1.2 and later."""
+    if name is not None and (
+        re.fullmatch(NAME_REF_NO_PATH, name) is None or "\r" in name or "\n" in name
+    ):
+        raise ValueError(f"MessageSet name {name!r} is not valid for XTCE 1.2 or later")
 
 
 class Message(NameDescriptionBase):
@@ -88,6 +98,12 @@ class Message(NameDescriptionBase):
 class MessageSet(OptionalNameDescriptionBase):
     """Define a set of telemetry messages."""
 
+    name: str | None = Field(default=None, examples=["TelemetryMessages"])
+    """The optional set name.
+
+    XTCE 1.1 permits arbitrary strings; XTCE 1.2 and later require a valid NameType.
+    """
+
     messages: list[Message] = Field(default_factory=list)
     """A list of telemetry messages."""
 
@@ -107,17 +123,26 @@ class MessageSet(OptionalNameDescriptionBase):
 
     @classmethod
     def _from_v1_2_kwargs(cls, obj: xtce_1_2.MessageSetType) -> dict[str, Any]:
+        _validate_modern_message_set_name(obj.name)
         kwargs = super()._from_v1_2_kwargs(obj)
         kwargs["messages"] = [Message._from_v1_2(m) for m in obj.message]
         return kwargs
 
     @classmethod
     def _from_v1_3_kwargs(cls, obj: xtce_1_3.MessageSetType) -> dict[str, Any]:
+        _validate_modern_message_set_name(obj.name)
         kwargs = super()._from_v1_3_kwargs(obj)
         kwargs["messages"] = [Message._from_v1_3(m) for m in obj.message]
         return kwargs
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        self._enforce_required_field(
+            field_name="messages",
+            current_value=self.messages,
+            target_version=XtceVersion.V1_1,
+            policy=policy,
+            empty_value=[],
+        )
         self._enforce_unsupported_field(
             field_name="short_description",
             current_value=self.short_description,
@@ -153,11 +178,27 @@ class MessageSet(OptionalNameDescriptionBase):
         return kwargs
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        self._enforce_required_field(
+            field_name="messages",
+            current_value=self.messages,
+            target_version=XtceVersion.V1_2,
+            policy=policy,
+            empty_value=[],
+        )
+        _validate_modern_message_set_name(self.name)
         kwargs = super()._to_v1_2_kwargs(policy)
         kwargs["message"] = [m._to_v1_2(policy) for m in self.messages]
         return kwargs
 
     def _to_v1_3_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        self._enforce_required_field(
+            field_name="messages",
+            current_value=self.messages,
+            target_version=XtceVersion.V1_3,
+            policy=policy,
+            empty_value=[],
+        )
+        _validate_modern_message_set_name(self.name)
         kwargs = super()._to_v1_3_kwargs(policy)
         kwargs["message"] = [m._to_v1_3(policy) for m in self.messages]
         return kwargs
@@ -459,13 +500,13 @@ class TelemetryMetadata(XtceBaseModel):
         kwargs["stream_set"] = self._build_set(
             items=self.streams,
             set_class=xtce_1_1.StreamSetType,
-            kwarg_name="stream",
+            kwarg_name="choice",
             converter=lambda s: s._to_v1_1(policy),
         )
         kwargs["algorithm_set"] = self._build_set(
             items=self.algorithms,
             set_class=xtce_1_1.AlgorithmSetType,
-            kwarg_name="algorithm",
+            kwarg_name="choice",
             converter=lambda a: a._to_v1_1(policy),
         )
         return kwargs
@@ -496,13 +537,13 @@ class TelemetryMetadata(XtceBaseModel):
         kwargs["stream_set"] = self._build_set(
             items=self.streams,
             set_class=xtce_1_2.StreamSetType,
-            kwarg_name="stream",
+            kwarg_name="choice",
             converter=lambda s: s._to_v1_2(policy),
         )
         kwargs["algorithm_set"] = self._build_set(
             items=self.algorithms,
             set_class=xtce_1_2.AlgorithmSetType,
-            kwarg_name="algorithm",
+            kwarg_name="choice",
             converter=lambda a: a._to_v1_2(policy),
         )
         return kwargs
@@ -533,13 +574,13 @@ class TelemetryMetadata(XtceBaseModel):
         kwargs["stream_set"] = self._build_set(
             items=self.streams,
             set_class=xtce_1_3.StreamSetType,
-            kwarg_name="stream",
+            kwarg_name="choice",
             converter=lambda s: s._to_v1_3(policy),
         )
         kwargs["algorithm_set"] = self._build_set(
             items=self.algorithms,
             set_class=xtce_1_3.AlgorithmSetType,
-            kwarg_name="algorithm",
+            kwarg_name="choice",
             converter=lambda a: a._to_v1_3(policy),
         )
         return kwargs

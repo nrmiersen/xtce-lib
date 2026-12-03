@@ -53,8 +53,73 @@ jobs:
       - name: Install the project
         run: uv sync --all-extras --dev
 
+      - name: Run tests with coverage
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13'
+        run: uv run pytest --cov=xtce_lib --cov-report=term-missing --cov-report=xml:coverage.xml
+
       - name: Run tests
+        if: matrix.os != 'ubuntu-latest' || matrix.python-version != '3.13'
         run: uv run pytest
+
+      - name: Generate coverage badge
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13'
+        run: uv run genbadge coverage --local --input-file coverage.xml --output-file coverage.svg
+
+      - name: Upload coverage badge
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-badge
+          path: coverage.svg
+          if-no-files-found: error
+
+  coverage-badge:
+    name: Publish coverage badge
+    needs: [test, typecheck]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: coverage-badge
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: coverage-badge
+          path: ${{ runner.temp }}/coverage-badge
+
+      - name: Publish badge to badges branch
+        shell: bash
+        run: |
+          latest=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ -z "$latest" ]; then
+            echo "Could not find the main branch on origin." >&2
+            exit 1
+          fi
+          if [ "$latest" != "$GITHUB_SHA" ]; then
+            echo "A newer main commit exists; skipping this badge."
+            exit 0
+          fi
+          if git show-ref --verify --quiet refs/remotes/origin/badges; then
+            git switch --create badges --track origin/badges
+          else
+            git switch --orphan badges
+          fi
+          cp "$RUNNER_TEMP/coverage-badge/coverage.svg" coverage.svg
+          git add -f coverage.svg
+          if git diff --cached --quiet; then
+            echo "Coverage badge is unchanged."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update coverage badge"
+          git push origin HEAD:refs/heads/badges
 
   publish:
     name: Build and Publish to PyPI

@@ -28,9 +28,64 @@ from .codec import (
 )
 from .condition import ArgumentDiscreteLookupList, DiscreteLookupList
 
+_IndexValue = (
+    int
+    | DynamicValue
+    | ArgumentDynamicValue
+    | DiscreteLookupList
+    | ArgumentDiscreteLookupList
+)
+
+
+def _known_index_values(value: _IndexValue) -> list[int]:
+    """Return and validate the statically known values of an index."""
+    if isinstance(value, int):
+        values = [value]
+    elif isinstance(value, (DiscreteLookupList, ArgumentDiscreteLookupList)):
+        values = [lookup.value for lookup in value.lookups]
+        if value.default_value is not None:
+            values.append(value.default_value)
+    else:
+        return []
+
+    if any(index < 0 for index in values):
+        raise ValueError("array index must be greater than or equal to 0")
+    return values
+
+
+def _validate_dimension_indices(
+    start_index: _IndexValue, end_index: _IndexValue
+) -> None:
+    """Validate known indices without assuming dynamic lookup outcomes coincide."""
+    start_values = _known_index_values(start_index)
+    end_values = _known_index_values(end_index)
+
+    if isinstance(start_index, int) or isinstance(end_index, int):
+        if not start_values or not end_values:
+            return
+        start, end = max(start_values), min(end_values)
+    elif isinstance(start_index, (DiscreteLookupList, ArgumentDiscreteLookupList)) and (
+        isinstance(end_index, (DiscreteLookupList, ArgumentDiscreteLookupList))
+    ):
+        start, end = start_index.default_value, end_index.default_value
+        if start is None or end is None:
+            return
+    else:
+        return
+
+    if start > end:
+        raise ValueError(
+            f"start index ({start}) must be less than or equal to end index ({end})"
+        )
+
 
 class Dimension(XtceBaseModel):
-    """Define a subset of an array."""
+    """Define a subset of an array.
+
+    Known lookup values are checked against a fixed opposite bound. If both bounds are
+    lookups, their defaults are compared when present. Lookup conditions may be
+    correlated, so other combinations cannot be checked independently.
+    """
 
     start_index: int | DynamicValue | DiscreteLookupList
     """The start index of the array.
@@ -52,35 +107,10 @@ class Dimension(XtceBaseModel):
 
     """
 
-    @staticmethod
-    def _resolve_index(value: int | DynamicValue | DiscreteLookupList) -> int | None:
-        """Return an index value when validation is possible."""
-        if isinstance(value, int):
-            if value < 0:
-                raise ValueError("array index must be greater than or equal to 0")
-            return value
-        if isinstance(value, DiscreteLookupList):
-            if value.default_value is None or value.default_value < 0:
-                raise ValueError("array index must be greater than or equal to 0")
-            return value.default_value
-        return None
-
     @model_validator(mode="after")
     def _validate_indices(self) -> Self:
         """Validate that the start index is less than or equal to the end index."""
-        start_index = self._resolve_index(self.start_index)
-        end_index = self._resolve_index(self.end_index)
-
-        if start_index is None or end_index is None:
-            # Cannot validate a dynamic value
-            return self
-
-        if start_index > end_index:
-            raise ValueError(
-                f"start index ({start_index}) must be less than or equal to "
-                f"end index ({end_index})"
-            )
-
+        _validate_dimension_indices(self.start_index, self.end_index)
         return self
 
     _v1_1_type = xtce_1_1.ArrayParameterRefEntryType.DimensionList.Dimension
@@ -130,7 +160,12 @@ class Dimension(XtceBaseModel):
 
 
 class ArgumentDimension(XtceBaseModel):
-    """Used to define a subset of an array."""
+    """Define a subset of an array using argument or parameter references.
+
+    Known lookup values are checked against a fixed opposite bound. If both bounds are
+    lookups, their defaults are compared when present. Lookup conditions may be
+    correlated, so other combinations cannot be checked independently.
+    """
 
     start_index: int | ArgumentDynamicValue | ArgumentDiscreteLookupList
     """The start index of the array.
@@ -146,37 +181,10 @@ class ArgumentDimension(XtceBaseModel):
 
     """
 
-    @staticmethod
-    def _resolve_index(
-        value: int | ArgumentDynamicValue | ArgumentDiscreteLookupList,
-    ) -> int | None:
-        """Return an index value when validation is possible."""
-        if isinstance(value, int):
-            if value < 0:
-                raise ValueError("array index must be greater than or equal to 0")
-            return value
-        if isinstance(value, ArgumentDiscreteLookupList):
-            if value.default_value is None or value.default_value < 0:
-                raise ValueError("array index must be greater than or equal to 0")
-            return value.default_value
-        return None
-
     @model_validator(mode="after")
     def validate_indices(self) -> Self:
         """Validate that the start index is less than or equal to the end index."""
-        start_index = self._resolve_index(self.start_index)
-        end_index = self._resolve_index(self.end_index)
-
-        if start_index is None or end_index is None:
-            # Cannot validate a dynamic value
-            return self
-
-        if start_index > end_index:
-            raise ValueError(
-                f"start index ({start_index}) must be less than or equal to "
-                f"end index ({end_index})"
-            )
-
+        _validate_dimension_indices(self.start_index, self.end_index)
         return self
 
     _v1_1_type = xtce_1_1.ArrayParameterRefEntryType.DimensionList.Dimension

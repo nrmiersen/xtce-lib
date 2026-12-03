@@ -201,7 +201,7 @@ class CommandVerifier(OptionalNameDescriptionBase, ABC):
 
     verifier: (
         Comparison
-        | list[Comparison]
+        | Annotated[list[Comparison], Field(min_length=1)]
         | ContainerRef
         | ParameterValueChange
         | InputAlgorithm
@@ -212,13 +212,10 @@ class CommandVerifier(OptionalNameDescriptionBase, ABC):
     check_window: CheckWindow | CheckWindowAlgorithms
     """The time window in which the verification is active."""
 
-    argument_restrictions: list[ArgumentAssignment] = Field(
-        default_factory=list,
-        min_length=1,
-    )
+    argument_restrictions: list[ArgumentAssignment] = Field(default_factory=list)
     """An optional list of argument values that trigger this verifier.
 
-    If not specified, the verifier is always active.
+    If empty, the verifier is always active.
 
     """
 
@@ -311,19 +308,20 @@ class CommandVerifier(OptionalNameDescriptionBase, ABC):
 
     @classmethod
     def _from_v1_3_kwargs(cls, obj: xtce_1_3.CommandVerifierType) -> dict[str, Any]:
+        from .command import ArgumentAssignment
+
         kwargs = super()._from_v1_3_kwargs(obj)
         kwargs["verifier"] = cls._unpack_verifier_choice_v1_3(obj)
         kwargs["check_window"] = cls._unpack_check_window_choice_v1_3(obj)
-        argument_restrictions = (
-            [
+        if obj.argument_restriction_list is not None:
+            if not obj.argument_restriction_list.argument_assignment:
+                raise ValueError(
+                    "invalid XTCE XML: argument restriction list must not be empty"
+                )
+            kwargs["argument_restrictions"] = [
                 ArgumentAssignment._from_v1_3(arg)
                 for arg in obj.argument_restriction_list.argument_assignment
             ]
-            if obj.argument_restriction_list is not None
-            else []
-        )
-        if argument_restrictions:
-            kwargs["argument_restrictions"] = argument_restrictions
         return kwargs
 
     def _enforce_v1_2_argument_restrictions(self, policy: DowngradePolicy) -> None:
@@ -337,6 +335,8 @@ class CommandVerifier(OptionalNameDescriptionBase, ABC):
         )
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        if isinstance(self.verifier, list) and not self.verifier:
+            raise ValueError("verifier comparison list must not be empty")
         self._enforce_v1_2_argument_restrictions(policy)
 
         kwargs = super()._to_v1_2_kwargs(policy)
@@ -351,6 +351,8 @@ class CommandVerifier(OptionalNameDescriptionBase, ABC):
         return kwargs
 
     def _to_v1_3_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        if isinstance(self.verifier, list) and not self.verifier:
+            raise ValueError("verifier comparison list must not be empty")
         kwargs = super()._to_v1_3_kwargs(policy)
         kwargs["choice"] = (
             xtce_1_3.ComparisonListType(
@@ -434,6 +436,8 @@ class ExecutionVerifier(CommandVerifier):
         kwargs = super()._from_v1_2_kwargs(obj)
         if obj.percent_complete is None:
             percent_complete = None
+        elif obj.percent_complete.choice is None:
+            raise ValueError("invalid XTCE XML: percent_complete choice is None")
         elif isinstance(obj.percent_complete.choice, xtce_1_2.DynamicValueType):
             percent_complete = DynamicValue._from_v1_2(obj.percent_complete.choice)
         else:
@@ -446,6 +450,8 @@ class ExecutionVerifier(CommandVerifier):
         kwargs = super()._from_v1_3_kwargs(obj)
         if obj.percent_complete is None:
             percent_complete = None
+        elif obj.percent_complete.choice is None:
+            raise ValueError("invalid XTCE XML: percent_complete choice is None")
         elif isinstance(obj.percent_complete.choice, xtce_1_3.DynamicValueType):
             percent_complete = DynamicValue._from_v1_3(obj.percent_complete.choice)
         else:

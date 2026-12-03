@@ -13,6 +13,11 @@ dist/
 # Tests and tooling
 .pytest_cache/
 .ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+coverage.svg
+htmlcov/
 
 # Local environments and package credentials
 .env

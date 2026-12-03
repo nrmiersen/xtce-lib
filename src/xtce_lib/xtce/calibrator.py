@@ -210,7 +210,7 @@ class MathOperationCalibrator(BaseCalibrator):
             if isinstance(item, float)
             else MathOperator(value=item.value)
             if isinstance(item, xtce_1_1.MathOperatorsType)
-            else ParameterInstanceRef(ref=XtcePath(item.parameter_ref))
+            else ParameterInstanceRef._from_v1_1(item)
             if isinstance(item, xtce_1_1.ParameterInstanceRefType)
             else ThisParameterOperand()
             for item in obj.choice
@@ -373,7 +373,7 @@ class ArgumentMathOperation(XtceBaseModel):
         kwargs["operation"] = [
             ValueOperand(value=item)
             if isinstance(item, float)
-            else ParameterInstanceRef._from_v1_1_kwargs(item)
+            else ParameterInstanceRef._from_v1_1(item)
             if isinstance(item, xtce_1_1.ParameterInstanceRefType)
             else MathOperator(value=item.value)
             if isinstance(item, xtce_1_1.MathOperatorsType)
@@ -458,9 +458,9 @@ class ArgumentMathOperation(XtceBaseModel):
             if isinstance(item, ValueOperand)
             else object()
             if isinstance(item, ThisParameterOperand)
-            else item._to_v1_1_kwargs(policy)
+            else item._to_v1_1(policy)
             if isinstance(item, ParameterInstanceRef)
-            else MathOperator(value=item.value)
+            else xtce_1_1.MathOperatorsType(value=item.value)
             for item in operation
         ]
         return kwargs
@@ -602,7 +602,7 @@ class SplineCalibrator(BaseCalibrator):
 
     """
 
-    spline_points: list[SplinePoint] = Field(default_factory=list, min_length=2)
+    spline_points: list[SplinePoint] = Field(min_length=2)
     """The set of spline points defining the calibration curve."""
 
     order: int = Field(default=1, ge=0)
@@ -998,7 +998,9 @@ class LinearAdjustment(XtceBaseModel):
 
     @classmethod
     def _from_v1_1_kwargs(
-        cls, obj: xtce_1_1.DecimalValueType.DynamicValue.LinearAdjustment
+        cls,
+        obj: xtce_1_1.DecimalValueType.DynamicValue.LinearAdjustment
+        | xtce_1_1.IntegerValueType.DynamicValue.LinearAdjustment,
     ) -> dict[str, Any]:
         kwargs = super()._from_v1_1_kwargs(obj)
         kwargs["slope"] = obj.slope
@@ -1008,7 +1010,7 @@ class LinearAdjustment(XtceBaseModel):
     @classmethod
     def _from_v1_2_kwargs(cls, obj: xtce_1_2.LinearAdjustmentType) -> dict[str, Any]:
         kwargs = super()._from_v1_2_kwargs(obj)
-        kwargs["slope"] = obj.slope or 1.0
+        kwargs["slope"] = obj.slope if obj.slope is not None else 1.0
         kwargs["intercept"] = obj.intercept
         return kwargs
 

@@ -1,909 +1,624 @@
-"""Test range models."""
+"""Tests for the `xtce_lib.xtce.range` module."""
 
 import pytest
+from _versioned_model_tests import VersionedModelTestMixin
+from constants import VERSION_MODULES, XtceTestVersions
 from pydantic import ValidationError
 
 from xtce_lib import XtceUnsupportedError, XtceVersion, xtce
-from xtce_lib.generated import xtce_1_1, xtce_1_2, xtce_1_3
+from xtce_lib.generated import xtce_1_1, xtce_1_2
 
 
-class TestIntegerRange:
-    """Test IntegerRange model."""
+class TestIntegerRange(VersionedModelTestMixin[xtce.IntegerRange]):
+    """Test `xtce.IntegerRange`."""
 
-    @pytest.mark.parametrize(
-        ("min_inclusive", "max_inclusive"),
-        [
-            (0, 10),
-            ("0x10", "0x20"),
-            (None, 10),
-            (-5, None),
-        ],
-    )
-    def test_accepts_valid_ranges(
-        self,
-        min_inclusive: int | str | None,
-        max_inclusive: int | str | None,
-    ) -> None:
-        """Integer ranges should accept valid min/max combinations."""
-        model = xtce.IntegerRange(
-            min_inclusive=min_inclusive, max_inclusive=max_inclusive
+    def _make_model(self) -> xtce.IntegerRange:
+        """Build a bounded integer range."""
+        return xtce.IntegerRange(min_inclusive=-3, max_inclusive=20)
+
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the corresponding raw integer range."""
+        return VERSION_MODULES[version].IntegerRangeType(
+            min_inclusive=-3, max_inclusive=20
         )
 
-        assert model.min_inclusive == min_inclusive
-        assert model.max_inclusive == max_inclusive
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_from_xsdata(self, version: XtceVersion) -> None:
+        """Import integer bounds from each version."""
+        self._assert_from_xsdata(version)
 
-    def test_rejects_missing_both_bounds(self) -> None:
-        """At least one bound must be provided."""
-        with pytest.raises(ValidationError) as exc_info:
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_to_xsdata(self, version: XtceVersion) -> None:
+        """Export integer bounds to each version."""
+        self._assert_to_xsdata(version)
+
+    @pytest.mark.parametrize(
+        ("minimum", "maximum"),
+        [(0, 0), (None, 10), (-5, None), ("0x10", "0x20"), ("0b10", "0o10")],
+    )
+    def test_accepts_valid_bounds(
+        self, minimum: int | str | None, maximum: int | str | None
+    ) -> None:
+        """Accept equal, one-sided, and integer-literal bounds."""
+        model = xtce.IntegerRange(min_inclusive=minimum, max_inclusive=maximum)
+
+        assert model.min_inclusive == minimum
+        assert model.max_inclusive == maximum
+
+    def test_rejects_missing_bounds(self) -> None:
+        """Require at least one bound."""
+        with pytest.raises(ValidationError, match="at least one of min_inclusive"):
             xtce.IntegerRange()
 
-        assert "at least one of min_inclusive or max_inclusive must be set" in str(
-            exc_info.value
-        )
-
-    def test_rejects_min_greater_than_max(self) -> None:
-        """Minimum cannot exceed maximum after integer coercion."""
-        with pytest.raises(ValidationError) as exc_info:
-            xtce.IntegerRange(min_inclusive="0x20", max_inclusive="0x10")
-
-        assert "minimum value (32) cannot be greater than maximum value (16)" in str(
-            exc_info.value
-        )
-
     @pytest.mark.parametrize(
-        ("version", "raw_obj"),
-        [
-            (
-                XtceVersion.V1_1,
-                xtce_1_1.IntegerRangeType(min_inclusive="0x10", max_inclusive="0x20"),
-            ),
-            (
-                XtceVersion.V1_2,
-                xtce_1_2.IntegerRangeType(min_inclusive=16, max_inclusive=32),
-            ),
-            (
-                XtceVersion.V1_3,
-                xtce_1_3.IntegerRangeType(min_inclusive=16, max_inclusive=32),
-            ),
-        ],
+        ("minimum", "maximum"), [(2, 1), ("0x20", "0x10"), ("0b11", "0o2")]
     )
-    def test_from_xsdata_for_each_version(
-        self,
-        version: XtceVersion,
-        raw_obj: object,
+    def test_rejects_reversed_bounds(
+        self, minimum: int | str, maximum: int | str
     ) -> None:
-        """from_xsdata should map versioned IntegerRangeType objects."""
-        model = xtce.IntegerRange.from_xsdata(raw_obj, version)
+        """Reject bounds whose numeric minimum exceeds the maximum."""
+        with pytest.raises(ValidationError, match="cannot be greater than maximum"):
+            xtce.IntegerRange(min_inclusive=minimum, max_inclusive=maximum)
 
-        assert isinstance(model, xtce.IntegerRange)
-        assert model.min_inclusive == 16
-        assert model.max_inclusive == 32
+    def test_rejects_invalid_integer_literal(self) -> None:
+        """Reject a bound that is not an integer literal."""
+        with pytest.raises(ValidationError):
+            xtce.IntegerRange(min_inclusive="not-an-integer")
 
-    @pytest.mark.parametrize(
-        ("version", "expected_type"),
-        [
-            (XtceVersion.V1_1, xtce_1_1.IntegerRangeType),
-            (XtceVersion.V1_2, xtce_1_2.IntegerRangeType),
-            (XtceVersion.V1_3, xtce_1_3.IntegerRangeType),
-        ],
-    )
-    def test_to_xsdata_for_each_version(
-        self,
-        version: XtceVersion,
-        expected_type: type,
-    ) -> None:
-        """to_xsdata should return the expected versioned IntegerRangeType."""
-        model = xtce.IntegerRange(min_inclusive="0x10", max_inclusive="0x20")
+    def test_imports_v1_1_integer_literals_as_integers(self) -> None:
+        """Normalize XTCE 1.1 integer literals when importing."""
+        raw = xtce_1_1.IntegerRangeType(min_inclusive="0x10", max_inclusive="0o40")
 
-        raw_obj = model.to_xsdata(version)
+        assert xtce.IntegerRange.from_xsdata(
+            raw, XtceVersion.V1_1
+        ) == xtce.IntegerRange(min_inclusive=16, max_inclusive=32)
 
-        assert isinstance(raw_obj, expected_type)
-        if version == XtceVersion.V1_1:
-            assert raw_obj.min_inclusive == "0x10"
-            assert raw_obj.max_inclusive == "0x20"
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_exports_integer_literals(self, version: XtceVersion) -> None:
+        """Preserve literals in 1.1 and normalize them in later versions."""
+        model = xtce.IntegerRange(min_inclusive="0x10", max_inclusive="0o40")
+        module = VERSION_MODULES[version]
+        if version is XtceVersion.V1_1:
+            expected = module.IntegerRangeType(
+                min_inclusive="0x10", max_inclusive="0o40"
+            )
         else:
-            assert raw_obj.min_inclusive == 16
-            assert raw_obj.max_inclusive == 32
+            expected = module.IntegerRangeType(min_inclusive=16, max_inclusive=32)
 
-    @pytest.mark.parametrize(
-        "version",
-        [XtceVersion.V1_1, XtceVersion.V1_2, XtceVersion.V1_3],
-    )
-    def test_round_trip_through_xsdata_preserves_bounds(
-        self,
-        version: XtceVersion,
+        assert model.to_xsdata(version) == expected
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_round_trip(self, version: XtceVersion) -> None:
+        """Preserve numeric bounds through each version."""
+        model = self._make_model()
+
+        assert xtce.IntegerRange.from_xsdata(model.to_xsdata(version), version) == model
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    @pytest.mark.parametrize(("minimum", "maximum"), [(None, 10), (-5, None)])
+    def test_round_trip_one_sided(
+        self, version: XtceVersion, minimum: int | None, maximum: int | None
     ) -> None:
-        """Converting to xsdata and back should preserve equivalent bounds."""
-        original = xtce.IntegerRange(min_inclusive=1, max_inclusive=10)
+        """Preserve a missing bound through each version."""
+        model = xtce.IntegerRange(min_inclusive=minimum, max_inclusive=maximum)
 
-        round_tripped = xtce.IntegerRange.from_xsdata(
-            original.to_xsdata(version), version
+        assert xtce.IntegerRange.from_xsdata(model.to_xsdata(version), version) == model
+
+
+class TestValidIntegerRange(VersionedModelTestMixin[xtce.ValidIntegerRange]):
+    """Test `xtce.ValidIntegerRange`."""
+
+    def _make_model(self) -> xtce.ValidIntegerRange:
+        """Build a calibrated integer range."""
+        return xtce.ValidIntegerRange(min_inclusive=5, max_inclusive=15)
+
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the corresponding raw range for each version."""
+        module = VERSION_MODULES[version]
+        if version is XtceVersion.V1_1:
+            return module.IntegerRangeType(min_inclusive=5, max_inclusive=15)
+        return module.IntegerDataType.ValidRange(
+            min_inclusive=5, max_inclusive=15, valid_range_applies_to_calibrated=True
         )
 
-        assert round_tripped == original
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_from_xsdata(self, version: XtceVersion) -> None:
+        """Import a calibrated range from each version."""
+        self._assert_from_xsdata(version)
 
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_to_xsdata(self, version: XtceVersion) -> None:
+        """Export a calibrated range to each version."""
+        self._assert_to_xsdata(version)
 
-class TestValidIntegerRange:
-    """Test ValidIntegerRange model."""
+    def test_defaults_to_calibrated(self) -> None:
+        """Default the range to calibrated values."""
+        assert xtce.ValidIntegerRange(min_inclusive=0).applies_to_calibrated is True
 
-    def test_accepts_applies_to_calibrated_field(self) -> None:
-        """ValidIntegerRange should include applies_to_calibrated."""
+    @pytest.mark.parametrize("version", XtceTestVersions.POST_V1_1)
+    def test_maps_raw_value_flag(self, version: XtceVersion) -> None:
+        """Import and export the raw-value flag in XTCE 1.2 and later."""
         model = xtce.ValidIntegerRange(
-            min_inclusive=0,
-            max_inclusive=100,
+            min_inclusive=5, max_inclusive=15, applies_to_calibrated=False
+        )
+        raw = VERSION_MODULES[version].IntegerDataType.ValidRange(
+            min_inclusive=5, max_inclusive=15, valid_range_applies_to_calibrated=False
+        )
+
+        assert xtce.ValidIntegerRange.from_xsdata(raw, version) == model
+        assert model.to_xsdata(version) == raw
+
+    def test_v1_1_uses_parent_calibration_flag(self) -> None:
+        """Handle the 1.1 calibration flag separately from the raw range."""
+        raw = xtce_1_1.IntegerRangeType(min_inclusive=5, max_inclusive=15)
+        model = xtce.ValidIntegerRange(
+            min_inclusive=5, max_inclusive=15, applies_to_calibrated=False
+        )
+
+        assert model.to_xsdata(XtceVersion.V1_1) == raw
+        assert xtce.ValidIntegerRange.from_xsdata(
+            raw, XtceVersion.V1_1
+        ) == xtce.ValidIntegerRange(min_inclusive=5, max_inclusive=15)
+        assert (
+            xtce.ValidIntegerRange(
+                **xtce.ValidIntegerRange._from_v1_1_kwargs(
+                    raw, applies_to_calibrated=False
+                )
+            )
+            == model
+        )
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_round_trip(self, version: XtceVersion) -> None:
+        """Preserve a calibrated range through each version."""
+        model = self._make_model()
+
+        assert (
+            xtce.ValidIntegerRange.from_xsdata(model.to_xsdata(version), version)
+            == model
+        )
+
+
+class TestValidIntegerRanges(VersionedModelTestMixin[xtce.ValidIntegerRanges]):
+    """Test `xtce.ValidIntegerRanges`."""
+
+    def _make_model(self) -> xtce.ValidIntegerRanges:
+        """Build distinct non-contiguous integer ranges."""
+        return xtce.ValidIntegerRanges(
+            valid_ranges=[
+                xtce.IntegerRange(min_inclusive=-5, max_inclusive=1),
+                xtce.IntegerRange(min_inclusive=10, max_inclusive=20),
+            ],
             applies_to_calibrated=False,
         )
 
-        assert model.min_inclusive == 0
-        assert model.max_inclusive == 100
-        assert model.applies_to_calibrated is False
-
-    @pytest.mark.parametrize(
-        ("version", "raw_obj"),
-        [
-            (
-                XtceVersion.V1_2,
-                xtce_1_2.IntegerDataType.ValidRange(
-                    min_inclusive=5,
-                    max_inclusive=15,
-                    valid_range_applies_to_calibrated=False,
-                ),
-            ),
-            (
-                XtceVersion.V1_3,
-                xtce_1_3.IntegerDataType.ValidRange(
-                    min_inclusive=5,
-                    max_inclusive=15,
-                    valid_range_applies_to_calibrated=False,
-                ),
-            ),
-        ],
-    )
-    def test_from_xsdata_for_supported_versions(
-        self,
-        version: XtceVersion,
-        raw_obj: object,
-    ) -> None:
-        """from_xsdata should map supported versions to ValidIntegerRange."""
-        model = xtce.ValidIntegerRange.from_xsdata(raw_obj, version)
-
-        assert isinstance(model, xtce.ValidIntegerRange)
-        assert model.min_inclusive == 5
-        assert model.max_inclusive == 15
-        assert model.applies_to_calibrated is False
-
-    @pytest.mark.parametrize(
-        ("version", "expected_type"),
-        [
-            (XtceVersion.V1_1, xtce_1_1.IntegerRangeType),
-            (XtceVersion.V1_2, xtce_1_2.IntegerDataType.ValidRange),
-            (XtceVersion.V1_3, xtce_1_3.IntegerDataType.ValidRange),
-        ],
-    )
-    def test_to_xsdata_for_supported_versions(
-        self,
-        version: XtceVersion,
-        expected_type: type,
-    ) -> None:
-        """to_xsdata should return the expected supported valid integer type."""
-        model = xtce.ValidIntegerRange(
-            min_inclusive="0x10",
-            max_inclusive="0x20",
-            applies_to_calibrated=True,
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the corresponding raw range set."""
+        module = VERSION_MODULES[version]
+        raw_type = (
+            module.ArgumentTypeSetType.IntegerArgumentType.ValidRangeSet
+            if version is XtceVersion.V1_1
+            else module.ValidIntegerRangeSetType
+        )
+        return raw_type(
+            valid_range=[
+                module.IntegerRangeType(min_inclusive=-5, max_inclusive=1),
+                module.IntegerRangeType(min_inclusive=10, max_inclusive=20),
+            ],
+            valid_range_applies_to_calibrated=False,
         )
 
-        raw_obj = model.to_xsdata(version)
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_from_xsdata(self, version: XtceVersion) -> None:
+        """Import integer ranges and the calibration flag from each version."""
+        self._assert_from_xsdata(version)
 
-        assert isinstance(raw_obj, expected_type)
-        if isinstance(raw_obj.min_inclusive, str):
-            assert int(raw_obj.min_inclusive, 0) == 16
-        else:
-            assert raw_obj.min_inclusive == 16
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_to_xsdata(self, version: XtceVersion) -> None:
+        """Export integer ranges and the calibration flag to each version."""
+        self._assert_to_xsdata(version)
 
-        if isinstance(raw_obj.max_inclusive, str):
-            assert int(raw_obj.max_inclusive, 0) == 32
-        else:
-            assert raw_obj.max_inclusive == 32
-        if hasattr(raw_obj, "valid_range_applies_to_calibrated"):
-            assert raw_obj.valid_range_applies_to_calibrated is True
-
-    @pytest.mark.parametrize(
-        "version", [XtceVersion.V1_1, XtceVersion.V1_2, XtceVersion.V1_3]
-    )
-    def test_round_trip_through_xsdata_preserves_fields(
-        self,
-        version: XtceVersion,
-    ) -> None:
-        """Round-trip conversion should preserve all fields."""
-        original = xtce.ValidIntegerRange(
-            min_inclusive=1,
-            max_inclusive=10,
-            applies_to_calibrated=True,
-        )
-
-        round_tripped = xtce.ValidIntegerRange.from_xsdata(
-            original.to_xsdata(version),
-            version,
-        )
-
-        assert round_tripped == original
-
-
-class TestValidIntegerRanges:
-    """Test ValidIntegerRanges model."""
-
-    def test_rejects_empty_ranges(self) -> None:
-        """At least one valid range is required."""
-        with pytest.raises(ValidationError):
+    def test_requires_ranges(self) -> None:
+        """Require a non-empty range collection."""
+        with pytest.raises(ValidationError) as error:
             xtce.ValidIntegerRanges(valid_ranges=[])
 
-    def test_accepts_multiple_ranges(self) -> None:
-        """Multiple non-contiguous valid integer ranges should be supported."""
-        model = xtce.ValidIntegerRanges(
-            valid_ranges=[
-                xtce.IntegerRange(min_inclusive=1, max_inclusive=5),
-                xtce.IntegerRange(min_inclusive=10, max_inclusive=20),
-            ],
-            applies_to_calibrated=False,
-        )
+        assert error.value.errors()[0]["loc"] == ("valid_ranges",)
+        assert error.value.errors()[0]["type"] == "too_short"
 
-        assert len(model.valid_ranges) == 2
-        assert model.applies_to_calibrated is False
-
-    @pytest.mark.parametrize(
-        ("version", "raw_obj"),
-        [
-            (
-                XtceVersion.V1_1,
-                xtce_1_1.ArgumentTypeSetType.IntegerArgumentType.ValidRangeSet(
-                    valid_range=[
-                        xtce_1_1.IntegerRangeType(min_inclusive=1, max_inclusive=5),
-                        xtce_1_1.IntegerRangeType(min_inclusive=10, max_inclusive=20),
-                    ],
-                    valid_range_applies_to_calibrated=False,
-                ),
-            ),
-            (
-                XtceVersion.V1_2,
-                xtce_1_2.ValidIntegerRangeSetType(
-                    valid_range=[
-                        xtce_1_2.IntegerRangeType(min_inclusive=1, max_inclusive=5),
-                        xtce_1_2.IntegerRangeType(min_inclusive=10, max_inclusive=20),
-                    ],
-                    valid_range_applies_to_calibrated=False,
-                ),
-            ),
-            (
-                XtceVersion.V1_3,
-                xtce_1_3.ValidIntegerRangeSetType(
-                    valid_range=[
-                        xtce_1_3.IntegerRangeType(min_inclusive=1, max_inclusive=5),
-                        xtce_1_3.IntegerRangeType(min_inclusive=10, max_inclusive=20),
-                    ],
-                    valid_range_applies_to_calibrated=False,
-                ),
-            ),
-        ],
-    )
-    def test_from_xsdata_for_supported_versions(
-        self,
-        version: XtceVersion,
-        raw_obj: object,
-    ) -> None:
-        """from_xsdata should map supported versions to ValidIntegerRanges."""
-        model = xtce.ValidIntegerRanges.from_xsdata(raw_obj, version)
-
-        assert isinstance(model, xtce.ValidIntegerRanges)
-        assert len(model.valid_ranges) == 2
-        assert model.valid_ranges[0].min_inclusive == 1
-        assert model.valid_ranges[0].max_inclusive == 5
-        assert model.valid_ranges[1].min_inclusive == 10
-        assert model.valid_ranges[1].max_inclusive == 20
-        assert model.applies_to_calibrated is False
-
-    @pytest.mark.parametrize(
-        ("version", "expected_type"),
-        [
-            (
-                XtceVersion.V1_1,
-                xtce_1_1.ArgumentTypeSetType.IntegerArgumentType.ValidRangeSet,
-            ),
-            (XtceVersion.V1_2, xtce_1_2.ValidIntegerRangeSetType),
-            (XtceVersion.V1_3, xtce_1_3.ValidIntegerRangeSetType),
-        ],
-    )
-    def test_to_xsdata_for_supported_versions(
-        self,
-        version: XtceVersion,
-        expected_type: type,
-    ) -> None:
-        """to_xsdata should return the expected supported range-set type."""
-        model = xtce.ValidIntegerRanges(
-            valid_ranges=[
-                xtce.IntegerRange(min_inclusive="0x1", max_inclusive="0x5"),
-                xtce.IntegerRange(min_inclusive=10, max_inclusive=20),
-            ],
-            applies_to_calibrated=True,
-        )
-
-        raw_obj = model.to_xsdata(version)
-
-        assert isinstance(raw_obj, expected_type)
-        assert len(raw_obj.valid_range) == 2
-        first_min = raw_obj.valid_range[0].min_inclusive
-        assert (int(first_min, 0) if isinstance(first_min, str) else first_min) == 1
-        first_max = raw_obj.valid_range[0].max_inclusive
-        assert (int(first_max, 0) if isinstance(first_max, str) else first_max) == 5
-        assert raw_obj.valid_range[1].min_inclusive == 10
-        assert raw_obj.valid_range[1].max_inclusive == 20
-        assert raw_obj.valid_range_applies_to_calibrated is True
-
-    @pytest.mark.parametrize(
-        "version", [XtceVersion.V1_1, XtceVersion.V1_2, XtceVersion.V1_3]
-    )
-    def test_round_trip_through_xsdata_preserves_fields(
-        self,
-        version: XtceVersion,
-    ) -> None:
-        """Round-trip conversion should preserve all fields."""
-        original = xtce.ValidIntegerRanges(
-            valid_ranges=[
-                xtce.IntegerRange(min_inclusive=1, max_inclusive=2),
-                xtce.IntegerRange(min_inclusive=5, max_inclusive=6),
-            ],
-            applies_to_calibrated=False,
-        )
-
-        round_tripped = xtce.ValidIntegerRanges.from_xsdata(
-            original.to_xsdata(version),
-            version,
-        )
-
-        assert round_tripped == original
-
-
-class TestFloatRange:
-    """Test FloatRange model."""
-
-    @pytest.mark.parametrize(
-        ("kwargs",),
-        [
-            ({"min_inclusive": 1.0, "max_inclusive": 2.0},),
-            ({"min_exclusive": 1.0, "max_inclusive": 2.0},),
-            ({"min_inclusive": 1.0, "max_exclusive": 2.0},),
-            ({"max_inclusive": 2.0},),
-            ({"min_exclusive": -1.0},),
-        ],
-    )
-    def test_accepts_valid_ranges(self, kwargs: dict[str, float]) -> None:
-        """Float ranges should accept valid inclusive/exclusive combinations."""
-        model = xtce.FloatRange(**kwargs)
-
-        for key, value in kwargs.items():
-            assert getattr(model, key) == value
-
-    def test_rejects_both_min_bounds(self) -> None:
-        """Only one minimum bound option may be set."""
-        with pytest.raises(ValidationError) as exc_info:
-            xtce.FloatRange(min_inclusive=1.0, min_exclusive=1.1, max_inclusive=2.0)
-
-        assert "only one of min_inclusive and min_exclusive can be set" in str(
-            exc_info.value
-        )
-
-    def test_rejects_both_max_bounds(self) -> None:
-        """Only one maximum bound option may be set."""
-        with pytest.raises(ValidationError) as exc_info:
-            xtce.FloatRange(min_inclusive=1.0, max_inclusive=2.0, max_exclusive=1.9)
-
-        assert "only one of max_inclusive and max_exclusive can be set" in str(
-            exc_info.value
-        )
-
-    def test_rejects_missing_both_sides(self) -> None:
-        """At least one minimum or maximum bound must be provided."""
-        with pytest.raises(ValidationError) as exc_info:
-            xtce.FloatRange()
-
-        assert "at least one of the minimum or maximum values must be set" in str(
-            exc_info.value
-        )
-
-    def test_rejects_min_greater_than_max(self) -> None:
-        """Minimum bound cannot exceed maximum bound."""
-        with pytest.raises(ValidationError) as exc_info:
-            xtce.FloatRange(min_exclusive=10.0, max_inclusive=1.0)
-
-        assert "minimum value (10.0) cannot be greater than maximum value (1.0)" in str(
-            exc_info.value
-        )
-
-    @pytest.mark.parametrize(
-        ("version", "raw_obj"),
-        [
-            (
-                XtceVersion.V1_1,
-                xtce_1_1.FloatRangeType(
-                    min_inclusive=1.0,
-                    min_exclusive=None,
-                    max_inclusive=2.0,
-                    max_exclusive=None,
-                ),
-            ),
-            (
-                XtceVersion.V1_2,
-                xtce_1_2.FloatRangeType(
-                    min_inclusive=1.0,
-                    min_exclusive=None,
-                    max_inclusive=2.0,
-                    max_exclusive=None,
-                ),
-            ),
-            (
-                XtceVersion.V1_3,
-                xtce_1_3.FloatRangeType(
-                    min_inclusive=1.0,
-                    min_exclusive=None,
-                    max_inclusive=2.0,
-                    max_exclusive=None,
-                ),
-            ),
-        ],
-    )
-    def test_from_xsdata_for_each_version(
-        self,
-        version: XtceVersion,
-        raw_obj: object,
-    ) -> None:
-        """from_xsdata should map versioned FloatRangeType objects."""
-        model = xtce.FloatRange.from_xsdata(raw_obj, version)
-
-        assert isinstance(model, xtce.FloatRange)
-        assert model.min_inclusive == 1.0
-        assert model.max_inclusive == 2.0
-        assert model.min_exclusive is None
-        assert model.max_exclusive is None
-
-    @pytest.mark.parametrize(
-        ("version", "expected_type"),
-        [
-            (XtceVersion.V1_1, xtce_1_1.FloatRangeType),
-            (XtceVersion.V1_2, xtce_1_2.FloatRangeType),
-            (XtceVersion.V1_3, xtce_1_3.FloatRangeType),
-        ],
-    )
-    def test_to_xsdata_for_each_version(
-        self,
-        version: XtceVersion,
-        expected_type: type,
-    ) -> None:
-        """to_xsdata should return the expected versioned FloatRangeType."""
-        model = xtce.FloatRange(min_exclusive=0.5, max_exclusive=1.5)
-
-        raw_obj = model.to_xsdata(version)
-
-        assert isinstance(raw_obj, expected_type)
-        assert raw_obj.min_exclusive == 0.5
-        assert raw_obj.max_exclusive == 1.5
-        assert raw_obj.min_inclusive is None
-        assert raw_obj.max_inclusive is None
-
-    @pytest.mark.parametrize(
-        "version",
-        [XtceVersion.V1_1, XtceVersion.V1_2, XtceVersion.V1_3],
-    )
-    def test_round_trip_through_xsdata_preserves_bounds(
-        self,
-        version: XtceVersion,
-    ) -> None:
-        """Converting to xsdata and back should preserve bounds."""
-        original = xtce.FloatRange(min_inclusive=-1.25, max_exclusive=4.5)
-
-        round_tripped = xtce.FloatRange.from_xsdata(
-            original.to_xsdata(version), version
-        )
-
-        assert round_tripped == original
-
-
-class TestValidFloatRange:
-    """Test ValidFloatRange model."""
-
-    def test_accepts_applies_to_calibrated_field(self) -> None:
-        """ValidFloatRange should include applies_to_calibrated."""
-        model = xtce.ValidFloatRange(
-            min_inclusive=0.0,
-            max_inclusive=100.0,
-            applies_to_calibrated=False,
-        )
-
-        assert model.min_inclusive == 0.0
-        assert model.max_inclusive == 100.0
-        assert model.applies_to_calibrated is False
-
-    @pytest.mark.parametrize(
-        ("version", "raw_obj"),
-        [
-            (
-                XtceVersion.V1_2,
-                xtce_1_2.FloatDataType.ValidRange(
-                    min_inclusive=1.0,
-                    min_exclusive=None,
-                    max_inclusive=None,
-                    max_exclusive=5.0,
-                    valid_range_applies_to_calibrated=False,
-                ),
-            ),
-            (
-                XtceVersion.V1_3,
-                xtce_1_3.FloatDataType.ValidRange(
-                    min_inclusive=1.0,
-                    min_exclusive=None,
-                    max_inclusive=None,
-                    max_exclusive=5.0,
-                    valid_range_applies_to_calibrated=False,
-                ),
-            ),
-        ],
-    )
-    def test_from_xsdata_for_supported_versions(
-        self,
-        version: XtceVersion,
-        raw_obj: object,
-    ) -> None:
-        """from_xsdata should map supported versions to ValidFloatRange."""
-        model = xtce.ValidFloatRange.from_xsdata(raw_obj, version)
-
-        assert isinstance(model, xtce.ValidFloatRange)
-        assert model.min_inclusive == 1.0
-        assert model.max_exclusive == 5.0
-        assert model.applies_to_calibrated is False
-
-    @pytest.mark.parametrize(
-        ("version", "expected_type"),
-        [
-            (XtceVersion.V1_1, xtce_1_1.FloatRangeType),
-            (XtceVersion.V1_2, xtce_1_2.FloatDataType.ValidRange),
-            (XtceVersion.V1_3, xtce_1_3.FloatDataType.ValidRange),
-        ],
-    )
-    def test_to_xsdata_for_supported_versions(
-        self,
-        version: XtceVersion,
-        expected_type: type,
-    ) -> None:
-        """to_xsdata should return the expected supported valid float type."""
-        model = xtce.ValidFloatRange(
-            min_exclusive=1.5,
-            max_inclusive=10.0,
-            applies_to_calibrated=True,
-        )
-
-        raw_obj = model.to_xsdata(version)
-
-        assert isinstance(raw_obj, expected_type)
-        assert raw_obj.min_exclusive == 1.5
-        assert raw_obj.max_inclusive == 10.0
-        if hasattr(raw_obj, "valid_range_applies_to_calibrated"):
-            assert raw_obj.valid_range_applies_to_calibrated is True
-
-    @pytest.mark.parametrize(
-        "version", [XtceVersion.V1_1, XtceVersion.V1_2, XtceVersion.V1_3]
-    )
-    def test_round_trip_through_xsdata_preserves_fields(
-        self,
-        version: XtceVersion,
-    ) -> None:
-        """Round-trip conversion should preserve all fields."""
-        original = xtce.ValidFloatRange(
-            min_inclusive=-5.0,
-            max_exclusive=1.0,
-            applies_to_calibrated=True,
-        )
-
-        round_tripped = xtce.ValidFloatRange.from_xsdata(
-            original.to_xsdata(version),
-            version,
-        )
-
-        assert round_tripped == original
-
-
-class TestValidFloatRanges:
-    """Test ValidFloatRanges model."""
-
-    def test_rejects_empty_ranges(self) -> None:
-        """At least one valid range is required."""
-        with pytest.raises(ValidationError):
-            xtce.ValidFloatRanges(valid_ranges=[])
-
-    def test_accepts_multiple_ranges(self) -> None:
-        """Multiple non-contiguous valid float ranges should be supported."""
-        model = xtce.ValidFloatRanges(
-            valid_ranges=[
-                xtce.FloatRange(min_inclusive=0.0, max_inclusive=1.0),
-                xtce.FloatRange(min_exclusive=5.0, max_exclusive=6.0),
-            ],
-            applies_to_calibrated=False,
-        )
-
-        assert len(model.valid_ranges) == 2
-        assert model.applies_to_calibrated is False
-
-    @pytest.mark.parametrize(
-        ("version", "raw_obj"),
-        [
-            (
-                XtceVersion.V1_1,
-                xtce_1_1.ArgumentTypeSetType.FloatArgumentType.ValidRangeSet(
-                    valid_range=[
-                        xtce_1_1.FloatRangeType(
-                            min_inclusive=0.0,
-                            min_exclusive=None,
-                            max_inclusive=1.0,
-                            max_exclusive=None,
-                        ),
-                        xtce_1_1.FloatRangeType(
-                            min_inclusive=None,
-                            min_exclusive=5.0,
-                            max_inclusive=None,
-                            max_exclusive=6.0,
-                        ),
-                    ],
-                    valid_range_applies_to_calibrated=False,
-                ),
-            ),
-            (
-                XtceVersion.V1_2,
-                xtce_1_2.ValidFloatRangeSetType(
-                    valid_range=[
-                        xtce_1_2.FloatRangeType(
-                            min_inclusive=0.0,
-                            min_exclusive=None,
-                            max_inclusive=1.0,
-                            max_exclusive=None,
-                        ),
-                        xtce_1_2.FloatRangeType(
-                            min_inclusive=None,
-                            min_exclusive=5.0,
-                            max_inclusive=None,
-                            max_exclusive=6.0,
-                        ),
-                    ],
-                    valid_range_applies_to_calibrated=False,
-                ),
-            ),
-            (
-                XtceVersion.V1_3,
-                xtce_1_3.ValidFloatRangeSetType(
-                    valid_range=[
-                        xtce_1_3.FloatRangeType(
-                            min_inclusive=0.0,
-                            min_exclusive=None,
-                            max_inclusive=1.0,
-                            max_exclusive=None,
-                        ),
-                        xtce_1_3.FloatRangeType(
-                            min_inclusive=None,
-                            min_exclusive=5.0,
-                            max_inclusive=None,
-                            max_exclusive=6.0,
-                        ),
-                    ],
-                    valid_range_applies_to_calibrated=False,
-                ),
-            ),
-        ],
-    )
-    def test_from_xsdata_for_supported_versions(
-        self,
-        version: XtceVersion,
-        raw_obj: object,
-    ) -> None:
-        """from_xsdata should map supported versions to ValidFloatRanges."""
-        model = xtce.ValidFloatRanges.from_xsdata(raw_obj, version)
-
-        assert isinstance(model, xtce.ValidFloatRanges)
-        assert len(model.valid_ranges) == 2
-        assert model.valid_ranges[0].min_inclusive == 0.0
-        assert model.valid_ranges[0].max_inclusive == 1.0
-        assert model.valid_ranges[1].min_exclusive == 5.0
-        assert model.valid_ranges[1].max_exclusive == 6.0
-        assert model.applies_to_calibrated is False
-
-    @pytest.mark.parametrize(
-        ("version", "expected_type"),
-        [
-            (
-                XtceVersion.V1_1,
-                xtce_1_1.ArgumentTypeSetType.FloatArgumentType.ValidRangeSet,
-            ),
-            (XtceVersion.V1_2, xtce_1_2.ValidFloatRangeSetType),
-            (XtceVersion.V1_3, xtce_1_3.ValidFloatRangeSetType),
-        ],
-    )
-    def test_to_xsdata_for_supported_versions(
-        self,
-        version: XtceVersion,
-        expected_type: type,
-    ) -> None:
-        """to_xsdata should return the expected supported float range-set type."""
-        model = xtce.ValidFloatRanges(
-            valid_ranges=[
-                xtce.FloatRange(min_inclusive=0.0, max_inclusive=1.0),
-                xtce.FloatRange(min_exclusive=5.0, max_exclusive=6.0),
-            ],
-            applies_to_calibrated=True,
-        )
-
-        raw_obj = model.to_xsdata(version)
-
-        assert isinstance(raw_obj, expected_type)
-        assert len(raw_obj.valid_range) == 2
-        assert raw_obj.valid_range[0].min_inclusive == 0.0
-        assert raw_obj.valid_range[0].max_inclusive == 1.0
-        assert raw_obj.valid_range[1].min_exclusive == 5.0
-        assert raw_obj.valid_range[1].max_exclusive == 6.0
-        assert raw_obj.valid_range_applies_to_calibrated is True
-
-    @pytest.mark.parametrize(
-        "version", [XtceVersion.V1_1, XtceVersion.V1_2, XtceVersion.V1_3]
-    )
-    def test_round_trip_through_xsdata_preserves_fields(
-        self,
-        version: XtceVersion,
-    ) -> None:
-        """Round-trip conversion should preserve all fields."""
-        original = xtce.ValidFloatRanges(
-            valid_ranges=[
-                xtce.FloatRange(min_inclusive=0.0, max_inclusive=1.0),
-                xtce.FloatRange(min_exclusive=2.0, max_exclusive=3.0),
-            ],
-            applies_to_calibrated=False,
-        )
-
-        round_tripped = xtce.ValidFloatRanges.from_xsdata(
-            original.to_xsdata(version),
-            version,
-        )
-
-        assert round_tripped == original
-
-
-class TestMultiRange:
-    """Test MultiRange model."""
-
-    def test_accepts_fields_and_defaults(self) -> None:
-        """MultiRange should accept level and default range_form to OUTSIDE."""
-        model = xtce.MultiRange(
-            min_inclusive=0.0, max_inclusive=1.0, level=xtce.ConcernLevel.WARNING
-        )
-
-        assert model.min_inclusive == 0.0
-        assert model.max_inclusive == 1.0
-        assert model.range_form == xtce.RangeForm.OUTSIDE
-        assert model.level == xtce.ConcernLevel.WARNING
-
-    def test_accepts_explicit_range_form(self) -> None:
-        """MultiRange should support explicit range_form values."""
-        model = xtce.MultiRange(
-            min_exclusive=1.0,
-            max_exclusive=2.0,
-            range_form=xtce.RangeForm.INSIDE,
-            level=xtce.ConcernLevel.CRITICAL,
-        )
-
-        assert model.range_form == xtce.RangeForm.INSIDE
-        assert model.level == xtce.ConcernLevel.CRITICAL
-
-    @pytest.mark.parametrize(
-        ("version", "raw_obj"),
-        [
-            (
-                XtceVersion.V1_2,
-                xtce_1_2.MultiRangeType(
-                    min_inclusive=None,
-                    min_exclusive=1.0,
-                    max_inclusive=None,
-                    max_exclusive=2.0,
-                    range_form=xtce_1_2.RangeFormType.INSIDE,
-                    level=xtce_1_2.ConcernLevelsType.WARNING,
-                ),
-            ),
-            (
-                XtceVersion.V1_3,
-                xtce_1_3.MultiRangeType(
-                    min_inclusive=None,
-                    min_exclusive=1.0,
-                    max_inclusive=None,
-                    max_exclusive=2.0,
-                    range_form=xtce_1_3.RangeFormType.INSIDE,
-                    level=xtce_1_3.ConcernLevelsType.WARNING,
-                ),
-            ),
-        ],
-    )
-    def test_from_xsdata_for_supported_versions(
-        self,
-        version: XtceVersion,
-        raw_obj: object,
-    ) -> None:
-        """from_xsdata should map supported versions to MultiRange."""
-        model = xtce.MultiRange.from_xsdata(raw_obj, version)
-
-        assert isinstance(model, xtce.MultiRange)
-        assert model.min_exclusive == 1.0
-        assert model.max_exclusive == 2.0
-        assert model.range_form == xtce.RangeForm.INSIDE
-        assert model.level == xtce.ConcernLevel.WARNING
-
-    def test_from_xsdata_rejects_v1_1(self) -> None:
-        """v1.1 does not support MultiRange."""
-        with pytest.raises(XtceUnsupportedError):
-            xtce.MultiRange.from_xsdata(
-                xtce_1_2.MultiRangeType(
-                    min_inclusive=0.0,
-                    min_exclusive=None,
-                    max_inclusive=1.0,
-                    max_exclusive=None,
-                    range_form=xtce_1_2.RangeFormType.OUTSIDE,
-                    level=xtce_1_2.ConcernLevelsType.CRITICAL,
-                ),
-                XtceVersion.V1_1,
+    def test_rejects_invalid_range(self) -> None:
+        """Reject an invalid range inside the collection."""
+        with pytest.raises(ValidationError) as error:
+            xtce.ValidIntegerRanges.model_validate(
+                {"valid_ranges": [{"min_inclusive": 3, "max_inclusive": 2}]}
             )
 
+        assert error.value.errors()[0]["loc"] == ("valid_ranges", 0)
+
+    def test_defaults_to_calibrated(self) -> None:
+        """Default the collection to calibrated values."""
+        model = xtce.ValidIntegerRanges(
+            valid_ranges=[xtce.IntegerRange(min_inclusive=0)]
+        )
+
+        assert model.applies_to_calibrated is True
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_exports_nested_integer_literals(self, version: XtceVersion) -> None:
+        """Preserve or normalize nested literals according to the XTCE version."""
+        model = xtce.ValidIntegerRanges(
+            valid_ranges=[xtce.IntegerRange(min_inclusive="0x1", max_inclusive="0x5")]
+        )
+        module = VERSION_MODULES[version]
+        if version is XtceVersion.V1_1:
+            expected = module.ArgumentTypeSetType.IntegerArgumentType.ValidRangeSet(
+                valid_range=[
+                    module.IntegerRangeType(min_inclusive="0x1", max_inclusive="0x5")
+                ],
+                valid_range_applies_to_calibrated=True,
+            )
+        else:
+            expected = module.ValidIntegerRangeSetType(
+                valid_range=[module.IntegerRangeType(min_inclusive=1, max_inclusive=5)],
+                valid_range_applies_to_calibrated=True,
+            )
+
+        assert model.to_xsdata(version) == expected
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_round_trip(self, version: XtceVersion) -> None:
+        """Preserve distinct integer ranges through each version."""
+        model = self._make_model()
+
+        assert (
+            xtce.ValidIntegerRanges.from_xsdata(model.to_xsdata(version), version)
+            == model
+        )
+
+
+class TestFloatRange(VersionedModelTestMixin[xtce.FloatRange]):
+    """Test `xtce.FloatRange`."""
+
+    def _make_model(self) -> xtce.FloatRange:
+        """Build a float range with mixed bound types."""
+        return xtce.FloatRange(min_inclusive=-1.25, max_exclusive=4.5)
+
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the corresponding raw float range."""
+        return VERSION_MODULES[version].FloatRangeType(
+            min_inclusive=-1.25, max_exclusive=4.5
+        )
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_from_xsdata(self, version: XtceVersion) -> None:
+        """Import inclusive and exclusive bounds from each version."""
+        self._assert_from_xsdata(version)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_to_xsdata(self, version: XtceVersion) -> None:
+        """Export inclusive and exclusive bounds to each version."""
+        self._assert_to_xsdata(version)
+
     @pytest.mark.parametrize(
-        ("version", "expected_type"),
+        "bounds",
         [
-            (XtceVersion.V1_2, xtce_1_2.MultiRangeType),
-            (XtceVersion.V1_3, xtce_1_3.MultiRangeType),
+            pytest.param({"min_inclusive": 0.0, "max_inclusive": 0.0}, id="equal"),
+            pytest.param({"min_inclusive": 1.0, "max_inclusive": 2.0}, id="inclusive"),
+            pytest.param({"min_exclusive": 1.0, "max_inclusive": 2.0}, id="open-min"),
+            pytest.param({"min_inclusive": 1.0, "max_exclusive": 2.0}, id="open-max"),
+            pytest.param({"min_exclusive": 1.0, "max_exclusive": 2.0}, id="exclusive"),
+            pytest.param({"min_exclusive": -1.0}, id="minimum-only"),
+            pytest.param({"max_inclusive": 2.0}, id="maximum-only"),
         ],
     )
-    def test_to_xsdata_for_supported_versions(
-        self,
-        version: XtceVersion,
-        expected_type: type,
+    def test_accepts_valid_bounds(self, bounds: dict[str, float]) -> None:
+        """Accept supported combinations of float bounds."""
+        model = xtce.FloatRange(**bounds)
+
+        assert all(getattr(model, name) == value for name, value in bounds.items())
+
+    @pytest.mark.parametrize(
+        ("bounds", "message"),
+        [
+            pytest.param({}, "at least one of the minimum", id="no-bounds"),
+            pytest.param(
+                {"min_inclusive": 1.0, "min_exclusive": 2.0},
+                "only one of min_inclusive and min_exclusive",
+                id="duplicate-min",
+            ),
+            pytest.param(
+                {"max_inclusive": 3.0, "max_exclusive": 2.0},
+                "only one of max_inclusive and max_exclusive",
+                id="duplicate-max",
+            ),
+            pytest.param(
+                {"min_exclusive": 10.0, "max_inclusive": 1.0},
+                "cannot be greater than maximum",
+                id="reversed",
+            ),
+        ],
+    )
+    def test_rejects_invalid_bounds(
+        self, bounds: dict[str, float], message: str
     ) -> None:
-        """to_xsdata should return the expected supported MultiRangeType."""
-        model = xtce.MultiRange(
-            min_inclusive=0.0,
-            max_inclusive=1.0,
-            range_form=xtce.RangeForm.OUTSIDE,
-            level=xtce.ConcernLevel.DISTRESS,
+        """Reject missing, conflicting, or reversed float bounds."""
+        with pytest.raises(ValidationError, match=message):
+            xtce.FloatRange(**bounds)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_maps_other_bound_types(self, version: XtceVersion) -> None:
+        """Map an exclusive minimum and inclusive maximum in each version."""
+        model = xtce.FloatRange(min_exclusive=1.5, max_inclusive=8.5)
+        raw = VERSION_MODULES[version].FloatRangeType(
+            min_exclusive=1.5, max_inclusive=8.5
         )
 
-        raw_obj = model.to_xsdata(version)
+        assert xtce.FloatRange.from_xsdata(raw, version) == model
+        assert model.to_xsdata(version) == raw
 
-        assert isinstance(raw_obj, expected_type)
-        assert raw_obj.min_inclusive == 0.0
-        assert raw_obj.max_inclusive == 1.0
-        assert raw_obj.range_form.value == xtce.RangeForm.OUTSIDE.value
-        assert xtce.unwrap(raw_obj.level).value == xtce.ConcernLevel.DISTRESS.value
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_round_trip(self, version: XtceVersion) -> None:
+        """Preserve float bounds through each version."""
+        model = self._make_model()
 
-    def test_to_xsdata_rejects_v1_1(self) -> None:
-        """v1.1 export should fail for MultiRange."""
-        model = xtce.MultiRange(
-            min_inclusive=0.0, max_inclusive=1.0, level=xtce.ConcernLevel.WARNING
+        assert xtce.FloatRange.from_xsdata(model.to_xsdata(version), version) == model
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    @pytest.mark.parametrize(
+        "bounds",
+        [
+            pytest.param({"min_exclusive": -1.0}, id="minimum-only"),
+            pytest.param({"max_inclusive": 2.0}, id="maximum-only"),
+        ],
+    )
+    def test_round_trip_one_sided(
+        self, version: XtceVersion, bounds: dict[str, float]
+    ) -> None:
+        """Preserve a missing bound through each version."""
+        model = xtce.FloatRange(**bounds)
+
+        assert xtce.FloatRange.from_xsdata(model.to_xsdata(version), version) == model
+
+
+class TestValidFloatRange(VersionedModelTestMixin[xtce.ValidFloatRange]):
+    """Test `xtce.ValidFloatRange`."""
+
+    def _make_model(self) -> xtce.ValidFloatRange:
+        """Build a calibrated float range."""
+        return xtce.ValidFloatRange(min_exclusive=1.5, max_inclusive=10.0)
+
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the corresponding raw float range."""
+        module = VERSION_MODULES[version]
+        if version is XtceVersion.V1_1:
+            return module.FloatRangeType(min_exclusive=1.5, max_inclusive=10.0)
+        return module.FloatDataType.ValidRange(
+            min_exclusive=1.5,
+            max_inclusive=10.0,
+            valid_range_applies_to_calibrated=True,
         )
 
-        with pytest.raises(XtceUnsupportedError):
-            model.to_xsdata(XtceVersion.V1_1)
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_from_xsdata(self, version: XtceVersion) -> None:
+        """Import a calibrated float range from each version."""
+        self._assert_from_xsdata(version)
 
-    @pytest.mark.parametrize("version", [XtceVersion.V1_2, XtceVersion.V1_3])
-    def test_round_trip_through_xsdata_preserves_fields(
-        self,
-        version: XtceVersion,
-    ) -> None:
-        """Round-trip conversion should preserve all fields."""
-        original = xtce.MultiRange(
-            min_exclusive=-1.0,
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_to_xsdata(self, version: XtceVersion) -> None:
+        """Export a calibrated float range to each version."""
+        self._assert_to_xsdata(version)
+
+    def test_defaults_to_calibrated(self) -> None:
+        """Default the range to calibrated values."""
+        assert xtce.ValidFloatRange(min_inclusive=0.0).applies_to_calibrated is True
+
+    @pytest.mark.parametrize("version", XtceTestVersions.POST_V1_1)
+    def test_maps_raw_value_flag(self, version: XtceVersion) -> None:
+        """Import and export the raw-value flag in XTCE 1.2 and later."""
+        model = xtce.ValidFloatRange(
+            min_inclusive=1.0, max_exclusive=5.0, applies_to_calibrated=False
+        )
+        raw = VERSION_MODULES[version].FloatDataType.ValidRange(
+            min_inclusive=1.0,
             max_exclusive=5.0,
+            valid_range_applies_to_calibrated=False,
+        )
+
+        assert xtce.ValidFloatRange.from_xsdata(raw, version) == model
+        assert model.to_xsdata(version) == raw
+
+    def test_v1_1_uses_parent_calibration_flag(self) -> None:
+        """Handle the 1.1 calibration flag separately from the raw range."""
+        raw = xtce_1_1.FloatRangeType(min_inclusive=1.0, max_exclusive=5.0)
+        model = xtce.ValidFloatRange(
+            min_inclusive=1.0, max_exclusive=5.0, applies_to_calibrated=False
+        )
+
+        assert model.to_xsdata(XtceVersion.V1_1) == raw
+        assert xtce.ValidFloatRange.from_xsdata(
+            raw, XtceVersion.V1_1
+        ) == xtce.ValidFloatRange(min_inclusive=1.0, max_exclusive=5.0)
+        assert (
+            xtce.ValidFloatRange(
+                **xtce.ValidFloatRange._from_v1_1_kwargs(
+                    raw, applies_to_calibrated=False
+                )
+            )
+            == model
+        )
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_round_trip(self, version: XtceVersion) -> None:
+        """Preserve a calibrated float range through each version."""
+        model = self._make_model()
+
+        assert (
+            xtce.ValidFloatRange.from_xsdata(model.to_xsdata(version), version) == model
+        )
+
+
+class TestValidFloatRanges(VersionedModelTestMixin[xtce.ValidFloatRanges]):
+    """Test `xtce.ValidFloatRanges`."""
+
+    def _make_model(self) -> xtce.ValidFloatRanges:
+        """Build distinct non-contiguous float ranges."""
+        return xtce.ValidFloatRanges(
+            valid_ranges=[
+                xtce.FloatRange(min_inclusive=0.0, max_inclusive=1.0),
+                xtce.FloatRange(min_exclusive=5.0, max_exclusive=6.0),
+            ],
+            applies_to_calibrated=False,
+        )
+
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the corresponding raw float range set."""
+        module = VERSION_MODULES[version]
+        raw_type = (
+            module.ArgumentTypeSetType.FloatArgumentType.ValidRangeSet
+            if version is XtceVersion.V1_1
+            else module.ValidFloatRangeSetType
+        )
+        return raw_type(
+            valid_range=[
+                module.FloatRangeType(min_inclusive=0.0, max_inclusive=1.0),
+                module.FloatRangeType(min_exclusive=5.0, max_exclusive=6.0),
+            ],
+            valid_range_applies_to_calibrated=False,
+        )
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_from_xsdata(self, version: XtceVersion) -> None:
+        """Import float ranges and the calibration flag from each version."""
+        self._assert_from_xsdata(version)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_to_xsdata(self, version: XtceVersion) -> None:
+        """Export float ranges and the calibration flag to each version."""
+        self._assert_to_xsdata(version)
+
+    def test_requires_ranges(self) -> None:
+        """Require a non-empty range collection."""
+        with pytest.raises(ValidationError) as error:
+            xtce.ValidFloatRanges(valid_ranges=[])
+
+        assert error.value.errors()[0]["loc"] == ("valid_ranges",)
+        assert error.value.errors()[0]["type"] == "too_short"
+
+    def test_rejects_invalid_range(self) -> None:
+        """Reject an invalid range inside the collection."""
+        with pytest.raises(ValidationError) as error:
+            xtce.ValidFloatRanges.model_validate(
+                {"valid_ranges": [{"min_exclusive": 3.0, "max_inclusive": 2.0}]}
+            )
+
+        assert error.value.errors()[0]["loc"] == ("valid_ranges", 0)
+
+    def test_defaults_to_calibrated(self) -> None:
+        """Default the collection to calibrated values."""
+        model = xtce.ValidFloatRanges(valid_ranges=[xtce.FloatRange(min_inclusive=0.0)])
+
+        assert model.applies_to_calibrated is True
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_maps_default_calibration_flag(self, version: XtceVersion) -> None:
+        """Import and export the default calibrated-value flag."""
+        model = xtce.ValidFloatRanges(valid_ranges=[xtce.FloatRange(min_inclusive=0.0)])
+        module = VERSION_MODULES[version]
+        raw_type = (
+            module.ArgumentTypeSetType.FloatArgumentType.ValidRangeSet
+            if version is XtceVersion.V1_1
+            else module.ValidFloatRangeSetType
+        )
+        raw = raw_type(
+            valid_range=[module.FloatRangeType(min_inclusive=0.0)],
+            valid_range_applies_to_calibrated=True,
+        )
+
+        assert xtce.ValidFloatRanges.from_xsdata(raw, version) == model
+        assert model.to_xsdata(version) == raw
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_round_trip(self, version: XtceVersion) -> None:
+        """Preserve distinct float ranges through each version."""
+        model = self._make_model()
+
+        assert (
+            xtce.ValidFloatRanges.from_xsdata(model.to_xsdata(version), version)
+            == model
+        )
+
+
+class TestMultiRange(VersionedModelTestMixin[xtce.MultiRange]):
+    """Test `xtce.MultiRange`."""
+
+    def _make_model(self) -> xtce.MultiRange:
+        """Build a multi-range with non-default form and level."""
+        return xtce.MultiRange(
+            min_exclusive=-1.5,
+            max_inclusive=5.0,
             range_form=xtce.RangeForm.INSIDE,
             level=xtce.ConcernLevel.CRITICAL,
         )
 
-        round_tripped = xtce.MultiRange.from_xsdata(
-            original.to_xsdata(version), version
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the corresponding raw multi-range."""
+        module = VERSION_MODULES[version]
+        return module.MultiRangeType(
+            min_exclusive=-1.5,
+            max_inclusive=5.0,
+            range_form=module.RangeFormType.INSIDE,
+            level=module.ConcernLevelsType.CRITICAL,
         )
 
-        assert round_tripped == original
+    @pytest.mark.parametrize("version", XtceTestVersions.POST_V1_1)
+    def test_from_xsdata(self, version: XtceVersion) -> None:
+        """Import a multi-range from each supported version."""
+        self._assert_from_xsdata(version)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.POST_V1_1)
+    def test_to_xsdata(self, version: XtceVersion) -> None:
+        """Export a multi-range to each supported version."""
+        self._assert_to_xsdata(version)
+
+    def test_defaults_to_outside(self) -> None:
+        """Default the range form to outside."""
+        model = xtce.MultiRange(min_inclusive=0.0, level=xtce.ConcernLevel.WARNING)
+
+        assert model.range_form == xtce.RangeForm.OUTSIDE
+
+    def test_requires_level(self) -> None:
+        """Require a concern level."""
+        with pytest.raises(ValidationError) as error:
+            xtce.MultiRange(min_inclusive=0.0)  # type: ignore[reportCallIssue]
+
+        assert error.value.errors()[0]["loc"] == ("level",)
+        assert error.value.errors()[0]["type"] == "missing"
+
+    def test_rejects_invalid_level(self) -> None:
+        """Reject an unknown concern level."""
+        with pytest.raises(ValidationError) as error:
+            xtce.MultiRange(min_inclusive=0.0, level="unknown")  # type: ignore[arg-type]
+
+        assert error.value.errors()[0]["loc"] == ("level",)
+        assert error.value.errors()[0]["type"] == "enum"
+
+    def test_from_xsdata_rejects_v1_1(self) -> None:
+        """Reject importing a multi-range as XTCE 1.1."""
+        raw = xtce_1_2.MultiRangeType(
+            min_inclusive=0.0, level=xtce_1_2.ConcernLevelsType.WARNING
+        )
+
+        with pytest.raises(XtceUnsupportedError):
+            xtce.MultiRange.from_xsdata(raw, XtceVersion.V1_1)
+
+    def test_to_xsdata_rejects_v1_1(self) -> None:
+        """Reject exporting a multi-range as XTCE 1.1."""
+        with pytest.raises(XtceUnsupportedError):
+            self._make_model().to_xsdata(XtceVersion.V1_1)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.POST_V1_1)
+    def test_round_trip(self, version: XtceVersion) -> None:
+        """Preserve the range form and level through supported versions."""
+        model = self._make_model()
+
+        assert xtce.MultiRange.from_xsdata(model.to_xsdata(version), version) == model

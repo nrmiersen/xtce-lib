@@ -1,821 +1,552 @@
-"""Test trigger models."""
+"""Tests for the `xtce_lib.xtce.trigger` module."""
+
+from decimal import Decimal
 
 import pytest
+from _versioned_model_tests import VersionedModelTestMixin
+from constants import VERSION_MODULES, XtceTestVersions
 from pydantic import ValidationError
 
 from xtce_lib import (
     ValidationReport,
-    XtceDatabase,
     XtcePath,
+    XtceRegistry,
     XtceSemanticError,
     XtceVersion,
     xtce,
 )
-from xtce_lib.generated import xtce_1_1, xtce_1_2, xtce_1_3
+from xtce_lib.generated import xtce_1_1
+from xtce_lib.xtce._base import XtceBaseModel
 from xtce_lib.xtce._pattern import EXPD_NAME_REF_W_PATH, NAME_REF_W_PATH
 
 
 @pytest.fixture
-def db_and_scope() -> tuple[XtceDatabase, XtcePath]:
-    """Build a concrete database and scope for semantic trigger checks."""
-    space_system = xtce.SpaceSystem(
-        name="TestSystem",
-        telemetry_metadata=xtce.TelemetryMetadata(
-            parameters=[
-                xtce.Parameter(name="TestParam1", parameter_type_ref="IntParamType1"),
-                xtce.Parameter(name="TestParam2", parameter_type_ref="IntParamType1"),
-            ],
-            parameter_types=[
-                xtce.IntegerParameter(
-                    name="IntParamType1",
-                    size_in_bits=32,
-                    encoding_type=xtce.IntegerDataEncoding(),
-                ),
-            ],
-            containers=[
-                xtce.SequenceContainer(name="TestContainer", entries=[]),
-            ],
-            streams=[
-                xtce.FixedFrameStream(
-                    name="TestStream",
-                    ref=xtce.ContainerRef(ref=XtcePath("/TestSystem/TestContainer")),
-                    frame_length_bits=32,
-                    sync_strategy=xtce.FixedFrameSyncStrategy(
-                        sync_pattern=xtce.SyncPattern(
-                            pattern=b"\xaa",
-                            pattern_length_in_bits=8,
-                        )
-                    ),
-                )
-            ],
-        ),
-        services=[
-            xtce.Service(
-                name="TestService",
-                refs=[xtce.ContainerRef(ref=XtcePath("/TestSystem/TestContainer"))],
-            )
-        ],
+def trigger_registry() -> XtceRegistry:
+    """Build a registry containing parameter and container targets."""
+    registry = XtceRegistry()
+    registry.register(
+        XtcePath("/System/Parameter"),
+        xtce.Parameter(name="Parameter", parameter_type_ref=XtcePath("ParameterType")),
     )
+    registry.register(
+        XtcePath("/System/Container"),
+        xtce.SequenceContainer(name="Container", entries=[]),
+    )
+    return registry
 
-    db = XtceDatabase.from_space_system(space_system)
-    scope = XtcePath("/TestSystem")
-    return db, scope
 
-
-def validate_semantics(
-    model: object,
-    db_and_scope: tuple[XtceDatabase, XtcePath],
+def _validate_trigger(
+    model: XtceBaseModel, registry: XtceRegistry
 ) -> ValidationReport[XtceSemanticError]:
-    """Run semantic validation and return the collected report."""
-    db, scope = db_and_scope
-    report = ValidationReport[XtceSemanticError](title="Semantic Validation")
-    model._validate_semantics(report, db.registry, scope)  # type: ignore[attr-defined]
+    """Validate a trigger against the test scope."""
+    report = ValidationReport[XtceSemanticError](title="Trigger validation")
+    model._validate_semantics(report, registry, XtcePath("/System"))
     return report
 
 
-class TestOnParameterUpdateTrigger:
-    """Test OnParameterUpdateTrigger model."""
-
-    @pytest.mark.parametrize(
-        "valid_ref",
-        [
-            "SimpleSat",
-            "/SimpleSat/Bus/BatteryVoltage",
-            XtcePath("/SimpleSat/Bus/BatteryVoltage"),
-            XtcePath("../Bus/BatteryVoltage"),
-            XtcePath("../Payload/Camera/ExposureTime"),
-        ],
+def _raw_parameter_trigger(version: XtceVersion, ref: str) -> object:
+    """Build a version-specific raw parameter trigger."""
+    module = VERSION_MODULES[version]
+    raw_type = (
+        module.TriggerSetType.OnParameterUpdateTrigger
+        if version is XtceVersion.V1_1
+        else module.OnParameterUpdateTriggerType
     )
-    def test_accepts_valid_parameter_update_trigger_refs(
-        self,
-        valid_ref: str | XtcePath,
-    ) -> None:
-        """Valid parameter references should be accepted."""
-        trigger = xtce.OnParameterUpdateTrigger(ref=valid_ref)  # type: ignore[arg-type]
-        assert trigger.ref is not None
+    return raw_type(parameter_ref=ref)
 
-    @pytest.mark.parametrize(
-        "invalid_ref",
-        [
-            ".",
-            "..",
-            "...",
-            "/",
-            "\t",
-        ],
+
+def _raw_container_trigger(version: XtceVersion, ref: str) -> object:
+    """Build a version-specific raw container trigger."""
+    module = VERSION_MODULES[version]
+    raw_type = (
+        module.TriggerSetType.OnContainerUpdateTrigger
+        if version is XtceVersion.V1_1
+        else module.OnContainerUpdateTriggerType
     )
-    def test_rejects_invalid_parameter_update_trigger_refs(
-        self, invalid_ref: str
-    ) -> None:
-        """Invalid parameter references should be rejected."""
-        with pytest.raises(ValidationError):
-            xtce.OnParameterUpdateTrigger(ref=invalid_ref)  # type: ignore[arg-type]
+    return raw_type(container_ref=ref)
 
-    def test_rejects_non_string_reference_values(self) -> None:
-        """Reference values must be strings or XtcePath objects."""
-        with pytest.raises(ValidationError):
-            xtce.OnParameterUpdateTrigger(ref=123)  # type: ignore[arg-type]
 
-    @pytest.mark.parametrize(
-        ("version", "raw_obj"),
-        [
-            (
-                XtceVersion.V1_1,
-                xtce_1_1.TriggerSetType.OnParameterUpdateTrigger(
-                    parameter_ref="/SimpleSat/Bus/Voltage"
-                ),
-            ),
-            (
-                XtceVersion.V1_2,
-                xtce_1_2.OnParameterUpdateTriggerType(
-                    parameter_ref="/SimpleSat/Bus/Voltage"
-                ),
-            ),
-            (
-                XtceVersion.V1_3,
-                xtce_1_3.OnParameterUpdateTriggerType(
-                    parameter_ref="/SimpleSat/Bus/Voltage"
-                ),
-            ),
-        ],
-    )
-    def test_from_xsdata_for_each_version(
-        self,
-        version: XtceVersion,
-        raw_obj: object,
-    ) -> None:
-        """Test conversion from xsdata models for each XTCE version."""
-        if version == XtceVersion.V1_1:
-            trigger = xtce.OnParameterUpdateTrigger._from_v1_1(raw_obj)  # type: ignore[arg-type]
-        elif version == XtceVersion.V1_2:
-            trigger = xtce.OnParameterUpdateTrigger._from_v1_2(raw_obj)  # type: ignore[arg-type]
-        else:
-            trigger = xtce.OnParameterUpdateTrigger._from_v1_3(raw_obj)  # type: ignore[arg-type]
+def _raw_periodic_trigger(version: XtceVersion, rate: float) -> object:
+    """Build a version-specific raw periodic trigger."""
+    module = VERSION_MODULES[version]
+    if version is XtceVersion.V1_1:
+        return module.TriggerSetType.OnPeriodicRateTrigger(
+            fire_rate_in_seconds=Decimal(str(rate))
+        )
+    return module.OnPeriodicRateTriggerType(fire_rate_in_seconds=rate)
 
-        assert str(trigger.ref) == "/SimpleSat/Bus/Voltage"
 
-    @pytest.mark.parametrize(
-        ("version", "expected_type"),
-        [
-            (XtceVersion.V1_1, xtce_1_1.TriggerSetType.OnParameterUpdateTrigger),
-            (XtceVersion.V1_2, xtce_1_2.OnParameterUpdateTriggerType),
-            (XtceVersion.V1_3, xtce_1_3.OnParameterUpdateTriggerType),
-        ],
-    )
-    def test_to_xsdata_for_each_version(
-        self,
-        version: XtceVersion,
-        expected_type: type,
-    ) -> None:
-        """Test conversion to xsdata models for each XTCE version."""
-        trigger = xtce.OnParameterUpdateTrigger(ref=XtcePath("/SimpleSat/Bus/Voltage"))
+class TestOnParameterUpdateTrigger(
+    VersionedModelTestMixin[xtce.OnParameterUpdateTrigger]
+):
+    """Test `xtce.OnParameterUpdateTrigger`."""
 
-        if version == XtceVersion.V1_1:
-            result = trigger._to_v1_1()
-        elif version == XtceVersion.V1_2:
-            result = trigger._to_v1_2()
-        else:
-            result = trigger._to_v1_3()
+    def _make_model(self) -> xtce.OnParameterUpdateTrigger:
+        """Build a parameter update trigger."""
+        return xtce.OnParameterUpdateTrigger(ref=XtcePath("/System/Parameter"))
 
-        assert isinstance(result, expected_type)
-        assert result.parameter_ref == "/SimpleSat/Bus/Voltage"
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the corresponding raw parameter trigger."""
+        return _raw_parameter_trigger(version, "/System/Parameter")
 
-    @pytest.mark.parametrize(
-        "version",
-        [XtceVersion.V1_1, XtceVersion.V1_2, XtceVersion.V1_3],
-    )
-    def test_round_trip_through_xsdata_preserves_ref(
-        self,
-        version: XtceVersion,
-    ) -> None:
-        """Round-trip conversion should preserve the reference."""
-        original_ref = "/SimpleSat/Bus/Voltage"
-        trigger = xtce.OnParameterUpdateTrigger(ref=XtcePath(original_ref))
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_from_xsdata(self, version: XtceVersion) -> None:
+        """Import a parameter trigger from each version."""
+        self._assert_from_xsdata(version)
 
-        if version == XtceVersion.V1_1:
-            xsdata_obj = trigger._to_v1_1()
-            restored = xtce.OnParameterUpdateTrigger._from_v1_1(xsdata_obj)
-        elif version == XtceVersion.V1_2:
-            xsdata_obj = trigger._to_v1_2()
-            restored = xtce.OnParameterUpdateTrigger._from_v1_2(xsdata_obj)
-        else:
-            xsdata_obj = trigger._to_v1_3()
-            restored = xtce.OnParameterUpdateTrigger._from_v1_3(xsdata_obj)
-
-        assert str(restored.ref) == original_ref
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_to_xsdata(self, version: XtceVersion) -> None:
+        """Export a parameter trigger to each version."""
+        self._assert_to_xsdata(version)
 
     def test_json_schema_exposes_pattern_and_examples(self) -> None:
-        """Schema should expose regex and examples for API/documentation tooling."""
-        schema = xtce.OnParameterUpdateTrigger.model_json_schema()
+        """Expose the parameter path pattern and examples in the schema."""
+        ref = xtce.OnParameterUpdateTrigger.model_json_schema()["properties"]["ref"]
 
-        assert schema["properties"]["ref"]["pattern"] == EXPD_NAME_REF_W_PATH
-        assert schema["properties"]["ref"]["examples"] == [
+        assert ref["pattern"] == EXPD_NAME_REF_W_PATH
+        assert ref["examples"] == [
             "/ConkSat/Bus/BatteryVoltage",
             "../Bus/BatteryVoltage",
             "../Payload/Camera/ExposureTime",
         ]
 
-    def test_validate_semantics_accepts_resolvable_parameter(
-        self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-    ) -> None:
-        """validate_semantics should pass for a resolvable Parameter target."""
-        trigger = xtce.OnParameterUpdateTrigger(ref=XtcePath("/TestSystem/TestParam1"))
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_round_trip(self, version: XtceVersion) -> None:
+        """Preserve the parameter path through each version."""
+        model = self._make_model()
 
-        report = validate_semantics(trigger, db_and_scope)
+        assert (
+            xtce.OnParameterUpdateTrigger.from_xsdata(model.to_xsdata(version), version)
+            == model
+        )
+
+    @pytest.mark.parametrize("ref", ["/System/Parameter", "Parameter"])
+    def test_accepts_resolved_parameter(
+        self, ref: str, trigger_registry: XtceRegistry
+    ) -> None:
+        """Accept absolute and relative references to a parameter."""
+        report = _validate_trigger(
+            xtce.OnParameterUpdateTrigger(ref=XtcePath(ref)), trigger_registry
+        )
 
         assert report.is_valid
 
-    @pytest.mark.parametrize(
-        "bad_ref",
-        [
-            "/TestSystem/TestArray[2]",
-            "/TestSystem/Agg.field",
-        ],
-    )
-    def test_validate_semantics_rejects_array_or_aggregate_references(
-        self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-        bad_ref: str,
+    @pytest.mark.parametrize("ref", ["/System/Array[2]", "/System/Aggregate.member"])
+    def test_reports_expanded_and_unresolved_reference(
+        self, ref: str, trigger_registry: XtceRegistry
     ) -> None:
-        """validate_semantics should reject array or aggregate references."""
-        trigger = xtce.OnParameterUpdateTrigger(ref=XtcePath(bad_ref))
-
-        report = validate_semantics(trigger, db_and_scope)
-
-        assert not report.is_valid
-
-    def test_validate_semantics_rejects_unresolvable_reference(
-        self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-    ) -> None:
-        """validate_semantics should fail when the reference does not resolve."""
-        trigger = xtce.OnParameterUpdateTrigger(
-            ref=XtcePath("/TestSystem/DoesNotExist")
+        """Report an expanded path and its failed resolution."""
+        report = _validate_trigger(
+            xtce.OnParameterUpdateTrigger(ref=XtcePath(ref)), trigger_registry
         )
 
-        report = validate_semantics(trigger, db_and_scope)
+        assert len(report.errors) == 2
+        assert "contains an array index or aggregate member" in report.errors[0].message
+        assert "does not resolve to a valid object" in report.errors[1].message
 
-        assert [error.message for error in report.errors] == [
-            "reference '/TestSystem/DoesNotExist' does not resolve to a valid object from scope '/TestSystem'",
-        ]
-
-    def test_validate_semantics_rejects_non_parameter_target(
-        self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-    ) -> None:
-        """validate_semantics should fail when the target is not a Parameter."""
-        trigger = xtce.OnParameterUpdateTrigger(
-            ref=XtcePath("/TestSystem/IntParamType1")
+    def test_reports_missing_target(self, trigger_registry: XtceRegistry) -> None:
+        """Report an unresolvable parameter reference."""
+        report = _validate_trigger(
+            xtce.OnParameterUpdateTrigger(ref=XtcePath("/System/Missing")),
+            trigger_registry,
         )
 
-        report = validate_semantics(trigger, db_and_scope)
+        assert len(report.errors) == 1
+        assert "/System/Missing" in report.errors[0].message
+        assert "does not resolve to a valid object" in report.errors[0].message
 
-        assert [error.message for error in report.errors] == [
-            "reference '/TestSystem/IntParamType1' resolved to a 'IntegerParameter' type, but a 'Parameter' type was expected",
-        ]
+    def test_reports_wrong_target_type(self, trigger_registry: XtceRegistry) -> None:
+        """Report a reference resolving to a non-parameter target."""
+        report = _validate_trigger(
+            xtce.OnParameterUpdateTrigger(ref=XtcePath("/System/Container")),
+            trigger_registry,
+        )
+
+        assert len(report.errors) == 1
+        assert "'SequenceContainer' type" in report.errors[0].message
+        assert "'Parameter' type was expected" in report.errors[0].message
 
 
-class TestOnContainerUpdateTrigger:
-    """Test OnContainerUpdateTrigger model."""
+class TestOnContainerUpdateTrigger(
+    VersionedModelTestMixin[xtce.OnContainerUpdateTrigger]
+):
+    """Test `xtce.OnContainerUpdateTrigger`."""
 
-    @pytest.mark.parametrize(
-        "valid_ref",
-        [
-            "TestContainer",
-            "/SimpleSat/PowerStatus",
-            XtcePath("/SimpleSat/PowerStatus"),
-            XtcePath("../Thermal/ThermalStatus"),
-        ],
-    )
-    def test_accepts_valid_container_update_trigger_refs(
-        self,
-        valid_ref: str | XtcePath,
-    ) -> None:
-        """Valid container references should be accepted."""
-        trigger = xtce.OnContainerUpdateTrigger(ref=valid_ref)  # type: ignore[arg-type]
-        assert trigger.ref is not None
+    def _make_model(self) -> xtce.OnContainerUpdateTrigger:
+        """Build a container update trigger."""
+        return xtce.OnContainerUpdateTrigger(ref=XtcePath("/System/Container"))
 
-    @pytest.mark.parametrize(
-        "invalid_ref",
-        [
-            ".",
-            "..",
-            "...",
-            "/",
-            "\t",
-        ],
-    )
-    def test_rejects_invalid_container_update_trigger_refs(
-        self, invalid_ref: str
-    ) -> None:
-        """Invalid container references should be rejected."""
-        with pytest.raises(ValidationError):
-            xtce.OnContainerUpdateTrigger(ref=invalid_ref)  # type: ignore[arg-type]
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the corresponding raw container trigger."""
+        return _raw_container_trigger(version, "/System/Container")
 
-    def test_rejects_non_string_reference_values(self) -> None:
-        """Reference values must be strings or XtcePath objects."""
-        with pytest.raises(ValidationError):
-            xtce.OnContainerUpdateTrigger(ref=456)  # type: ignore[arg-type]
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_from_xsdata(self, version: XtceVersion) -> None:
+        """Import a container trigger from each version."""
+        self._assert_from_xsdata(version)
 
-    @pytest.mark.parametrize(
-        ("version", "raw_obj"),
-        [
-            (
-                XtceVersion.V1_1,
-                xtce_1_1.TriggerSetType.OnContainerUpdateTrigger(
-                    container_ref="/SimpleSat/PowerStatus"
-                ),
-            ),
-            (
-                XtceVersion.V1_2,
-                xtce_1_2.OnContainerUpdateTriggerType(
-                    container_ref="/SimpleSat/PowerStatus"
-                ),
-            ),
-            (
-                XtceVersion.V1_3,
-                xtce_1_3.OnContainerUpdateTriggerType(
-                    container_ref="/SimpleSat/PowerStatus"
-                ),
-            ),
-        ],
-    )
-    def test_from_xsdata_for_each_version(
-        self,
-        version: XtceVersion,
-        raw_obj: object,
-    ) -> None:
-        """Test conversion from xsdata models for each XTCE version."""
-        if version == XtceVersion.V1_1:
-            trigger = xtce.OnContainerUpdateTrigger._from_v1_1(raw_obj)  # type: ignore[arg-type]
-        elif version == XtceVersion.V1_2:
-            trigger = xtce.OnContainerUpdateTrigger._from_v1_2(raw_obj)  # type: ignore[arg-type]
-        else:
-            trigger = xtce.OnContainerUpdateTrigger._from_v1_3(raw_obj)  # type: ignore[arg-type]
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_to_xsdata(self, version: XtceVersion) -> None:
+        """Export a container trigger to each version."""
+        self._assert_to_xsdata(version)
 
-        assert str(trigger.ref) == "/SimpleSat/PowerStatus"
+    @pytest.mark.parametrize("ref", ["/System/Array[2]", "/System/Aggregate.member"])
+    def test_rejects_expanded_paths(self, ref: str) -> None:
+        """Reject array and aggregate container paths."""
+        with pytest.raises(ValidationError) as error:
+            xtce.OnContainerUpdateTrigger(ref=XtcePath(ref))
 
-    @pytest.mark.parametrize(
-        ("version", "expected_type"),
-        [
-            (XtceVersion.V1_1, xtce_1_1.TriggerSetType.OnContainerUpdateTrigger),
-            (XtceVersion.V1_2, xtce_1_2.OnContainerUpdateTriggerType),
-            (XtceVersion.V1_3, xtce_1_3.OnContainerUpdateTriggerType),
-        ],
-    )
-    def test_to_xsdata_for_each_version(
-        self,
-        version: XtceVersion,
-        expected_type: type,
-    ) -> None:
-        """Test conversion to xsdata models for each XTCE version."""
-        trigger = xtce.OnContainerUpdateTrigger(ref=XtcePath("/SimpleSat/PowerStatus"))
-
-        if version == XtceVersion.V1_1:
-            result = trigger._to_v1_1()
-        elif version == XtceVersion.V1_2:
-            result = trigger._to_v1_2()
-        else:
-            result = trigger._to_v1_3()
-
-        assert isinstance(result, expected_type)
-        assert result.container_ref == "/SimpleSat/PowerStatus"
-
-    @pytest.mark.parametrize(
-        "version",
-        [XtceVersion.V1_1, XtceVersion.V1_2, XtceVersion.V1_3],
-    )
-    def test_round_trip_through_xsdata_preserves_ref(
-        self,
-        version: XtceVersion,
-    ) -> None:
-        """Round-trip conversion should preserve the reference."""
-        original_ref = "/SimpleSat/PowerStatus"
-        trigger = xtce.OnContainerUpdateTrigger(ref=XtcePath(original_ref))
-
-        if version == XtceVersion.V1_1:
-            xsdata_obj = trigger._to_v1_1()
-            restored = xtce.OnContainerUpdateTrigger._from_v1_1(xsdata_obj)
-        elif version == XtceVersion.V1_2:
-            xsdata_obj = trigger._to_v1_2()
-            restored = xtce.OnContainerUpdateTrigger._from_v1_2(xsdata_obj)
-        else:
-            xsdata_obj = trigger._to_v1_3()
-            restored = xtce.OnContainerUpdateTrigger._from_v1_3(xsdata_obj)
-
-        assert str(restored.ref) == original_ref
+        assert error.value.errors()[0]["loc"] == ("ref",)
 
     def test_json_schema_exposes_pattern_and_examples(self) -> None:
-        """Schema should expose regex and examples for API/documentation tooling."""
-        schema = xtce.OnContainerUpdateTrigger.model_json_schema()
+        """Expose the container path pattern and examples in the schema."""
+        ref = xtce.OnContainerUpdateTrigger.model_json_schema()["properties"]["ref"]
 
-        assert schema["properties"]["ref"]["pattern"] == NAME_REF_W_PATH
-        assert schema["properties"]["ref"]["examples"] == [
+        assert ref["pattern"] == NAME_REF_W_PATH
+        assert ref["examples"] == [
             "/Telemetry/Power/PowerStatus",
             "../Thermal/ThermalStatus",
             "Command/ExecutionReport",
         ]
 
-    def test_validate_semantics_accepts_resolvable_container(
-        self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-    ) -> None:
-        """validate_semantics should pass for a resolvable SequenceContainer target."""
-        trigger = xtce.OnContainerUpdateTrigger(
-            ref=XtcePath("/TestSystem/TestContainer")
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_round_trip(self, version: XtceVersion) -> None:
+        """Preserve the container path through each version."""
+        model = self._make_model()
+
+        assert (
+            xtce.OnContainerUpdateTrigger.from_xsdata(model.to_xsdata(version), version)
+            == model
         )
 
-        report = validate_semantics(trigger, db_and_scope)
+    @pytest.mark.parametrize("ref", ["/System/Container", "Container"])
+    def test_accepts_resolved_container(
+        self, ref: str, trigger_registry: XtceRegistry
+    ) -> None:
+        """Accept absolute and relative references to a sequence container."""
+        report = _validate_trigger(
+            xtce.OnContainerUpdateTrigger(ref=XtcePath(ref)), trigger_registry
+        )
 
         assert report.is_valid
 
-    def test_rejects_array_or_aggregate_references_at_validation_time(
-        self,
-    ) -> None:
-        """Array or aggregate references are rejected at validation time."""
-        with pytest.raises(ValidationError):
-            xtce.OnContainerUpdateTrigger(ref=XtcePath("/TestSystem/TestArray[2]"))
-
-        with pytest.raises(ValidationError):
-            xtce.OnContainerUpdateTrigger(ref=XtcePath("/TestSystem/Agg.field"))
-
-    def test_validate_semantics_rejects_unresolvable_reference(
-        self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-    ) -> None:
-        """validate_semantics should fail when the reference does not resolve."""
-        trigger = xtce.OnContainerUpdateTrigger(
-            ref=XtcePath("/TestSystem/DoesNotExist")
+    def test_reports_missing_target(self, trigger_registry: XtceRegistry) -> None:
+        """Report an unresolvable container reference."""
+        report = _validate_trigger(
+            xtce.OnContainerUpdateTrigger(ref=XtcePath("/System/Missing")),
+            trigger_registry,
         )
 
-        report = validate_semantics(trigger, db_and_scope)
+        assert len(report.errors) == 1
+        assert "/System/Missing" in report.errors[0].message
+        assert "does not resolve to a valid object" in report.errors[0].message
 
-        assert [error.message for error in report.errors] == [
-            "reference '/TestSystem/DoesNotExist' does not resolve to a valid object from scope '/TestSystem'",
-        ]
-
-    def test_validate_semantics_rejects_non_container_target(
-        self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-    ) -> None:
-        """validate_semantics should fail when the target is not a SequenceContainer."""
-        trigger = xtce.OnContainerUpdateTrigger(ref=XtcePath("/TestSystem/TestParam1"))
-
-        report = validate_semantics(trigger, db_and_scope)
-
-        assert [error.message for error in report.errors] == [
-            "reference '/TestSystem/TestParam1' resolved to a 'Parameter' type, but a 'SequenceContainer' type was expected",
-        ]
-
-
-class TestOnPeriodicRateTrigger:
-    """Test OnPeriodicRateTrigger model."""
-
-    @pytest.mark.parametrize(
-        "fire_rate",
-        [
-            0,
-            0.5,
-            1.0,
-            10.0,
-            100.0,
-        ],
-    )
-    def test_accepts_valid_fire_rates(self, fire_rate: float) -> None:
-        """Valid fire rates should be accepted."""
-        trigger = xtce.OnPeriodicRateTrigger(fire_rate_sec=fire_rate)
-        assert trigger.fire_rate_sec == fire_rate
-
-    def test_rejects_negative_fire_rate(self) -> None:
-        """Negative fire rates should be rejected."""
-        with pytest.raises(ValidationError):
-            xtce.OnPeriodicRateTrigger(fire_rate_sec=-1.0)
-
-    def test_rejects_non_numeric_fire_rate(self) -> None:
-        """Fire rate must be numeric."""
-        with pytest.raises(ValidationError):
-            xtce.OnPeriodicRateTrigger(fire_rate_sec="fast")  # type: ignore[arg-type]
-
-    @pytest.mark.parametrize(
-        ("version", "raw_obj"),
-        [
-            (
-                XtceVersion.V1_1,
-                xtce_1_1.TriggerSetType.OnPeriodicRateTrigger(fire_rate_in_seconds=5),  # type: ignore[arg-type]
-            ),
-            (
-                XtceVersion.V1_2,
-                xtce_1_2.OnPeriodicRateTriggerType(fire_rate_in_seconds=5.0),
-            ),
-            (
-                XtceVersion.V1_3,
-                xtce_1_3.OnPeriodicRateTriggerType(fire_rate_in_seconds=5.0),
-            ),
-        ],
-    )
-    def test_from_xsdata_for_each_version(
-        self,
-        version: XtceVersion,
-        raw_obj: object,
-    ) -> None:
-        """Test conversion from xsdata models for each XTCE version."""
-        if version == XtceVersion.V1_1:
-            trigger = xtce.OnPeriodicRateTrigger._from_v1_1(raw_obj)  # type: ignore[arg-type]
-        elif version == XtceVersion.V1_2:
-            trigger = xtce.OnPeriodicRateTrigger._from_v1_2(raw_obj)  # type: ignore[arg-type]
-        else:
-            trigger = xtce.OnPeriodicRateTrigger._from_v1_3(raw_obj)  # type: ignore[arg-type]
-
-        assert trigger.fire_rate_sec == 5.0
-
-    @pytest.mark.parametrize(
-        ("version", "expected_type"),
-        [
-            (XtceVersion.V1_1, xtce_1_1.TriggerSetType.OnPeriodicRateTrigger),
-            (XtceVersion.V1_2, xtce_1_2.OnPeriodicRateTriggerType),
-            (XtceVersion.V1_3, xtce_1_3.OnPeriodicRateTriggerType),
-        ],
-    )
-    def test_to_xsdata_for_each_version(
-        self,
-        version: XtceVersion,
-        expected_type: type,
-    ) -> None:
-        """Test conversion to xsdata models for each XTCE version."""
-        trigger = xtce.OnPeriodicRateTrigger(fire_rate_sec=10.0)
-
-        if version == XtceVersion.V1_1:
-            result = trigger._to_v1_1()
-        elif version == XtceVersion.V1_2:
-            result = trigger._to_v1_2()
-        else:
-            result = trigger._to_v1_3()
-
-        assert isinstance(result, expected_type)
-        assert result.fire_rate_in_seconds == 10.0
-
-    @pytest.mark.parametrize(
-        "version",
-        [XtceVersion.V1_2, XtceVersion.V1_3],
-    )
-    def test_round_trip_through_xsdata_preserves_fire_rate(
-        self,
-        version: XtceVersion,
-    ) -> None:
-        """Round-trip conversion should preserve the fire rate (v1.2+)."""
-        original_rate = 7.5
-        trigger = xtce.OnPeriodicRateTrigger(fire_rate_sec=original_rate)
-
-        if version == XtceVersion.V1_2:
-            xsdata_obj = trigger._to_v1_2()
-            restored = xtce.OnPeriodicRateTrigger._from_v1_2(xsdata_obj)
-        else:
-            xsdata_obj = trigger._to_v1_3()
-            restored = xtce.OnPeriodicRateTrigger._from_v1_3(xsdata_obj)
-
-        assert restored.fire_rate_sec == original_rate
-
-    def test_round_trip_v1_1_truncates_fire_rate_to_int(
-        self,
-    ) -> None:
-        """v1.1 fire rates are truncated to integers during round-trip."""
-        original_rate = 7.5
-        trigger = xtce.OnPeriodicRateTrigger(fire_rate_sec=original_rate)
-
-        xsdata_obj = trigger._to_v1_1()
-        restored = xtce.OnPeriodicRateTrigger._from_v1_1(xsdata_obj)
-
-        # v1.1 truncates to int
-        assert restored.fire_rate_sec == 7.0
-
-
-class TestTriggerSet:
-    """Test TriggerSet model."""
-
-    def test_accepts_empty_trigger_list(self) -> None:
-        """Empty trigger sets should be accepted."""
-        trigger_set = xtce.TriggerSet(triggers=[])
-        assert trigger_set.triggers == []
-
-    def test_accepts_single_parameter_update_trigger(self) -> None:
-        """A trigger set with a single parameter update trigger should be accepted."""
-        trigger = xtce.OnParameterUpdateTrigger(ref="/System/Param")  # type: ignore[arg-type]
-        trigger_set = xtce.TriggerSet(triggers=[trigger])
-        assert len(trigger_set.triggers) == 1
-        assert isinstance(trigger_set.triggers[0], xtce.OnParameterUpdateTrigger)
-
-    def test_accepts_single_container_update_trigger(self) -> None:
-        """A trigger set with a single container update trigger should be accepted."""
-        trigger = xtce.OnContainerUpdateTrigger(ref="/System/Container")  # type: ignore[arg-type]
-        trigger_set = xtce.TriggerSet(triggers=[trigger])
-        assert len(trigger_set.triggers) == 1
-        assert isinstance(trigger_set.triggers[0], xtce.OnContainerUpdateTrigger)
-
-    def test_accepts_single_periodic_rate_trigger(self) -> None:
-        """A trigger set with a single periodic rate trigger should be accepted."""
-        trigger = xtce.OnPeriodicRateTrigger(fire_rate_sec=1.0)
-        trigger_set = xtce.TriggerSet(triggers=[trigger])
-        assert len(trigger_set.triggers) == 1
-        assert isinstance(trigger_set.triggers[0], xtce.OnPeriodicRateTrigger)
-
-    def test_accepts_mixed_trigger_types(self) -> None:
-        """A trigger set with mixed trigger types should be accepted."""
-        triggers = [
-            xtce.OnParameterUpdateTrigger(ref="/System/Param"),  # type: ignore[arg-type]
-            xtce.OnContainerUpdateTrigger(ref="/System/Container"),  # type: ignore[arg-type]
-            xtce.OnPeriodicRateTrigger(fire_rate_sec=2.0),
-        ]
-        trigger_set = xtce.TriggerSet(triggers=triggers)
-        assert len(trigger_set.triggers) == 3
-
-    def test_accepts_optional_name(self) -> None:
-        """Trigger sets with or without a name should be accepted."""
-        trigger_set_no_name = xtce.TriggerSet(triggers=[])
-        assert trigger_set_no_name.name is None
-
-        trigger_set_with_name = xtce.TriggerSet(triggers=[], name="MyTriggerSet")
-        assert trigger_set_with_name.name == "MyTriggerSet"
-
-    def test_accepts_trigger_rate(self) -> None:
-        """Trigger sets should accept a non-negative trigger rate."""
-        trigger_set = xtce.TriggerSet(triggers=[], trigger_rate=5)
-        assert trigger_set.trigger_rate == 5
-
-        trigger_set_no_limit = xtce.TriggerSet(triggers=[], trigger_rate=0)
-        assert trigger_set_no_limit.trigger_rate == 0
-
-    def test_rejects_negative_trigger_rate(self) -> None:
-        """Negative trigger rates should be rejected."""
-        with pytest.raises(ValidationError):
-            xtce.TriggerSet(triggers=[], trigger_rate=-1)
-
-    @pytest.mark.parametrize(
-        ("version", "raw_obj"),
-        [
-            (
-                XtceVersion.V1_1,
-                xtce_1_1.TriggerSetType(
-                    choice=[
-                        xtce_1_1.TriggerSetType.OnParameterUpdateTrigger(
-                            parameter_ref="/System/Param"  # type: ignore[arg-type]
-                        ),
-                        xtce_1_1.TriggerSetType.OnPeriodicRateTrigger(
-                            fire_rate_in_seconds=5  # type: ignore[arg-type]
-                        ),
-                    ],
-                    name="TestSet",
-                    trigger_rate=2,
-                ),
-            ),
-            (
-                XtceVersion.V1_2,
-                xtce_1_2.TriggerSetType(
-                    choice=[
-                        xtce_1_2.OnParameterUpdateTriggerType(
-                            parameter_ref="/System/Param"
-                        ),
-                        xtce_1_2.OnPeriodicRateTriggerType(fire_rate_in_seconds=5.0),
-                    ],
-                    name="TestSet",
-                    trigger_rate=2,
-                ),
-            ),
-            (
-                XtceVersion.V1_3,
-                xtce_1_3.TriggerSetType(
-                    choice=[
-                        xtce_1_3.OnParameterUpdateTriggerType(
-                            parameter_ref="/System/Param"
-                        ),
-                        xtce_1_3.OnPeriodicRateTriggerType(fire_rate_in_seconds=5.0),
-                    ],
-                    name="TestSet",
-                    trigger_rate=2,
-                ),
-            ),
-        ],
-    )
-    def test_from_xsdata_for_each_version(
-        self,
-        version: XtceVersion,
-        raw_obj: object,
-    ) -> None:
-        """Test conversion from xsdata models for each XTCE version."""
-        if version == XtceVersion.V1_1:
-            trigger_set = xtce.TriggerSet._from_v1_1(raw_obj)  # type: ignore[arg-type]
-        elif version == XtceVersion.V1_2:
-            trigger_set = xtce.TriggerSet._from_v1_2(raw_obj)  # type: ignore[arg-type]
-        else:
-            trigger_set = xtce.TriggerSet._from_v1_3(raw_obj)  # type: ignore[arg-type]
-
-        assert len(trigger_set.triggers) == 2
-        assert trigger_set.name == "TestSet"
-        assert trigger_set.trigger_rate == 2
-        assert isinstance(trigger_set.triggers[0], xtce.OnParameterUpdateTrigger)
-        assert isinstance(trigger_set.triggers[1], xtce.OnPeriodicRateTrigger)
-
-    @pytest.mark.parametrize(
-        ("version", "expected_type"),
-        [
-            (XtceVersion.V1_1, xtce_1_1.TriggerSetType),
-            (XtceVersion.V1_2, xtce_1_2.TriggerSetType),
-            (XtceVersion.V1_3, xtce_1_3.TriggerSetType),
-        ],
-    )
-    def test_to_xsdata_for_each_version(
-        self,
-        version: XtceVersion,
-        expected_type: type,
-    ) -> None:
-        """Test conversion to xsdata models for each XTCE version."""
-        triggers = [
-            xtce.OnParameterUpdateTrigger(ref="/System/Param"),  # type: ignore[arg-type]
-            xtce.OnPeriodicRateTrigger(fire_rate_sec=5.0),
-        ]
-        trigger_set = xtce.TriggerSet(
-            triggers=triggers,  # type: ignore[arg-type]
-            name="TestSet",
-            trigger_rate=2,
+    def test_reports_wrong_target_type(self, trigger_registry: XtceRegistry) -> None:
+        """Report a reference resolving to a non-container target."""
+        report = _validate_trigger(
+            xtce.OnContainerUpdateTrigger(ref=XtcePath("/System/Parameter")),
+            trigger_registry,
         )
 
-        if version == XtceVersion.V1_1:
-            result = trigger_set._to_v1_1()
-        elif version == XtceVersion.V1_2:
-            result = trigger_set._to_v1_2()
-        else:
-            result = trigger_set._to_v1_3()
+        assert len(report.errors) == 1
+        assert "'Parameter' type" in report.errors[0].message
+        assert "'SequenceContainer' type was expected" in report.errors[0].message
 
-        assert isinstance(result, expected_type)
-        assert len(result.choice) == 2
-        assert result.name == "TestSet"
-        assert result.trigger_rate == 2
+
+class TestTriggerPaths:
+    """Test path validation shared by update triggers."""
 
     @pytest.mark.parametrize(
-        "version",
-        [XtceVersion.V1_1, XtceVersion.V1_2, XtceVersion.V1_3],
+        "model_type", [xtce.OnParameterUpdateTrigger, xtce.OnContainerUpdateTrigger]
     )
-    def test_round_trip_through_xsdata_preserves_structure(
+    @pytest.mark.parametrize("ref", ["Item", "/System/Item", "../Other/Item"])
+    def test_accepts_paths(
         self,
-        version: XtceVersion,
+        model_type: type[xtce.OnParameterUpdateTrigger | xtce.OnContainerUpdateTrigger],
+        ref: str,
     ) -> None:
-        """Round-trip conversion should preserve the trigger set structure."""
-        original_triggers = [
-            xtce.OnParameterUpdateTrigger(ref="/System/Param"),  # type: ignore[arg-type]
-            xtce.OnPeriodicRateTrigger(fire_rate_sec=7.5),
-        ]
-        original_set = xtce.TriggerSet(
-            triggers=original_triggers,  # type: ignore[arg-type]
-            name="TestSet",
+        """Accept simple absolute and relative paths as strings or XTCE paths."""
+        assert model_type(ref=XtcePath(ref)).ref == XtcePath(ref)
+        assert model_type.model_validate({"ref": ref}).ref == XtcePath(ref)
+
+    @pytest.mark.parametrize(
+        "model_type", [xtce.OnParameterUpdateTrigger, xtce.OnContainerUpdateTrigger]
+    )
+    @pytest.mark.parametrize("ref", [".", "..", "...", "/", "\t"])
+    def test_rejects_invalid_paths(
+        self,
+        model_type: type[xtce.OnParameterUpdateTrigger | xtce.OnContainerUpdateTrigger],
+        ref: str,
+    ) -> None:
+        """Reject malformed update trigger paths."""
+        with pytest.raises(ValidationError) as error:
+            model_type(ref=XtcePath(ref))
+
+        assert error.value.errors()[0]["loc"] == ("ref",)
+
+    @pytest.mark.parametrize(
+        "model_type", [xtce.OnParameterUpdateTrigger, xtce.OnContainerUpdateTrigger]
+    )
+    def test_requires_path(
+        self,
+        model_type: type[xtce.OnParameterUpdateTrigger | xtce.OnContainerUpdateTrigger],
+    ) -> None:
+        """Require a reference path."""
+        with pytest.raises(ValidationError) as error:
+            model_type.model_validate({})
+
+        assert error.value.errors()[0]["loc"] == ("ref",)
+        assert error.value.errors()[0]["type"] == "missing"
+
+    @pytest.mark.parametrize(
+        "model_type", [xtce.OnParameterUpdateTrigger, xtce.OnContainerUpdateTrigger]
+    )
+    def test_rejects_non_string_path(
+        self,
+        model_type: type[xtce.OnParameterUpdateTrigger | xtce.OnContainerUpdateTrigger],
+    ) -> None:
+        """Reject a non-string reference."""
+        with pytest.raises(ValidationError) as error:
+            model_type.model_validate({"ref": 123})
+
+        assert error.value.errors()[0]["loc"] == ("ref",)
+
+
+class TestOnPeriodicRateTrigger(VersionedModelTestMixin[xtce.OnPeriodicRateTrigger]):
+    """Test `xtce.OnPeriodicRateTrigger`."""
+
+    def _make_model(self) -> xtce.OnPeriodicRateTrigger:
+        """Build a periodic trigger with an integral rate."""
+        return xtce.OnPeriodicRateTrigger(fire_rate_sec=5.0)
+
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the corresponding raw periodic trigger."""
+        return _raw_periodic_trigger(version, 5.0)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_from_xsdata(self, version: XtceVersion) -> None:
+        """Import an integral periodic rate from each version."""
+        self._assert_from_xsdata(version)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_to_xsdata(self, version: XtceVersion) -> None:
+        """Export an integral periodic rate to each version."""
+        self._assert_to_xsdata(version)
+
+    @pytest.mark.parametrize("rate", [0.0, 0.5, 1.0, 100.0])
+    def test_accepts_non_negative_rates(self, rate: float) -> None:
+        """Accept zero and positive periodic rates."""
+        assert xtce.OnPeriodicRateTrigger(fire_rate_sec=rate).fire_rate_sec == rate
+
+    def test_requires_rate(self) -> None:
+        """Require a periodic rate."""
+        with pytest.raises(ValidationError) as error:
+            xtce.OnPeriodicRateTrigger()  # type: ignore[reportCallIssue]
+
+        assert error.value.errors()[0]["loc"] == ("fire_rate_sec",)
+        assert error.value.errors()[0]["type"] == "missing"
+
+    def test_rejects_negative_rate(self) -> None:
+        """Reject a negative periodic rate."""
+        with pytest.raises(ValidationError) as error:
+            xtce.OnPeriodicRateTrigger(fire_rate_sec=-0.1)
+
+        assert error.value.errors()[0]["loc"] == ("fire_rate_sec",)
+        assert error.value.errors()[0]["type"] == "greater_than_equal"
+
+    def test_rejects_non_numeric_rate(self) -> None:
+        """Reject a non-numeric periodic rate."""
+        with pytest.raises(ValidationError) as error:
+            xtce.OnPeriodicRateTrigger.model_validate({"fire_rate_sec": "fast"})
+
+        assert error.value.errors()[0]["loc"] == ("fire_rate_sec",)
+        assert error.value.errors()[0]["type"] == "float_parsing"
+
+    @pytest.mark.parametrize("version", XtceTestVersions.POST_V1_1)
+    def test_maps_fractional_rate(self, version: XtceVersion) -> None:
+        """Import and export a fractional rate in XTCE 1.2 and later."""
+        raw = _raw_periodic_trigger(version, 7.5)
+        model = xtce.OnPeriodicRateTrigger(fire_rate_sec=7.5)
+
+        assert xtce.OnPeriodicRateTrigger.from_xsdata(raw, version) == model
+        assert model.to_xsdata(version) == raw
+
+    @pytest.mark.parametrize("rate", [0.1, 0.125, 7.5])
+    def test_v1_1_fractional_rate_conversion(self, rate: float) -> None:
+        """Preserve fractional rates when importing and exporting XTCE 1.1."""
+        model = xtce.OnPeriodicRateTrigger(fire_rate_sec=rate)
+        raw = xtce_1_1.TriggerSetType.OnPeriodicRateTrigger(
+            fire_rate_in_seconds=Decimal(str(rate))
+        )
+
+        assert model.to_xsdata(XtceVersion.V1_1) == raw
+        assert xtce.OnPeriodicRateTrigger.from_xsdata(raw, XtceVersion.V1_1) == model
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_round_trip(self, version: XtceVersion) -> None:
+        """Preserve an integral periodic rate through each version."""
+        model = self._make_model()
+
+        assert (
+            xtce.OnPeriodicRateTrigger.from_xsdata(model.to_xsdata(version), version)
+            == model
+        )
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_round_trip_fractional_rate(self, version: XtceVersion) -> None:
+        """Preserve a fractional rate through each version."""
+        model = xtce.OnPeriodicRateTrigger(fire_rate_sec=7.5)
+
+        assert (
+            xtce.OnPeriodicRateTrigger.from_xsdata(model.to_xsdata(version), version)
+            == model
+        )
+
+
+class TestTriggerSet(VersionedModelTestMixin[xtce.TriggerSet]):
+    """Test `xtce.TriggerSet`."""
+
+    def _make_model(self) -> xtce.TriggerSet:
+        """Build a named trigger set with all trigger types."""
+        return xtce.TriggerSet(
+            triggers=[
+                xtce.OnParameterUpdateTrigger(ref=XtcePath("/System/Parameter")),
+                xtce.OnPeriodicRateTrigger(fire_rate_sec=5.0),
+                xtce.OnContainerUpdateTrigger(ref=XtcePath("/System/Container")),
+                xtce.OnParameterUpdateTrigger(ref=XtcePath("/System/OtherParameter")),
+            ],
+            name="Acquisition",
             trigger_rate=3,
         )
 
-        if version == XtceVersion.V1_1:
-            xsdata_obj = original_set._to_v1_1()
-            restored = xtce.TriggerSet._from_v1_1(xsdata_obj)
-        elif version == XtceVersion.V1_2:
-            xsdata_obj = original_set._to_v1_2()
-            restored = xtce.TriggerSet._from_v1_2(xsdata_obj)
-        else:
-            xsdata_obj = original_set._to_v1_3()
-            restored = xtce.TriggerSet._from_v1_3(xsdata_obj)
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the corresponding raw trigger set in the same order."""
+        return VERSION_MODULES[version].TriggerSetType(
+            choice=[
+                _raw_parameter_trigger(version, "/System/Parameter"),
+                _raw_periodic_trigger(version, 5.0),
+                _raw_container_trigger(version, "/System/Container"),
+                _raw_parameter_trigger(version, "/System/OtherParameter"),
+            ],
+            name="Acquisition",
+            trigger_rate=3,
+        )
 
-        assert len(restored.triggers) == 2
-        assert restored.name == "TestSet"
-        assert restored.trigger_rate == 3
-        assert isinstance(restored.triggers[0], xtce.OnParameterUpdateTrigger)
-        assert isinstance(restored.triggers[1], xtce.OnPeriodicRateTrigger)
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_from_xsdata(self, version: XtceVersion) -> None:
+        """Import ordered mixed triggers and metadata from each version."""
+        self._assert_from_xsdata(version)
 
-    def test_validate_semantics_accepts_valid_triggers(
-        self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
-    ) -> None:
-        """validate_semantics should pass for valid triggers."""
-        trigger_set = xtce.TriggerSet(
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_to_xsdata(self, version: XtceVersion) -> None:
+        """Export ordered mixed triggers and metadata to each version."""
+        self._assert_to_xsdata(version)
+
+    def test_defaults(self) -> None:
+        """Default to an empty, unnamed trigger set with rate one."""
+        model = xtce.TriggerSet()
+
+        assert model.triggers == []
+        assert model.name is None
+        assert model.trigger_rate == 1
+
+    def test_default_trigger_lists_are_independent(self) -> None:
+        """Keep default trigger lists independent between sets."""
+        first = xtce.TriggerSet()
+        second = xtce.TriggerSet()
+        first.triggers.append(xtce.OnPeriodicRateTrigger(fire_rate_sec=1.0))
+
+        assert second.triggers == []
+
+    @pytest.mark.parametrize("rate", [0, 1, 5])
+    def test_accepts_non_negative_trigger_rate(self, rate: int) -> None:
+        """Accept zero and positive trigger limits."""
+        assert xtce.TriggerSet(trigger_rate=rate).trigger_rate == rate
+
+    def test_rejects_negative_trigger_rate(self) -> None:
+        """Reject a negative trigger limit."""
+        with pytest.raises(ValidationError) as error:
+            xtce.TriggerSet(trigger_rate=-1)
+
+        assert error.value.errors()[0]["loc"] == ("trigger_rate",)
+        assert error.value.errors()[0]["type"] == "greater_than_equal"
+
+    def test_rejects_invalid_trigger(self) -> None:
+        """Reject an invalid item in the trigger collection."""
+        with pytest.raises(ValidationError) as error:
+            xtce.TriggerSet.model_validate({"triggers": [42]})
+
+        assert all(item["loc"][:2] == ("triggers", 0) for item in error.value.errors())
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_imports_empty_set(self, version: XtceVersion) -> None:
+        """Import an empty trigger set from each version."""
+        raw = VERSION_MODULES[version].TriggerSetType()
+
+        assert xtce.TriggerSet.from_xsdata(raw, version) == xtce.TriggerSet()
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_exports_empty_set(self, version: XtceVersion) -> None:
+        """Export an empty trigger set to each version."""
+        assert (
+            xtce.TriggerSet().to_xsdata(version)
+            == VERSION_MODULES[version].TriggerSetType()
+        )
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_round_trip(self, version: XtceVersion) -> None:
+        """Preserve trigger types, order, and metadata through each version."""
+        model = self._make_model()
+
+        assert xtce.TriggerSet.from_xsdata(model.to_xsdata(version), version) == model
+
+    def test_v1_1_nested_fractional_rate(self) -> None:
+        """Preserve a fractional periodic rate nested in a trigger set."""
+        model = xtce.TriggerSet(
+            triggers=[xtce.OnPeriodicRateTrigger(fire_rate_sec=0.1)]
+        )
+        raw = xtce_1_1.TriggerSetType(
+            choice=[
+                xtce_1_1.TriggerSetType.OnPeriodicRateTrigger(
+                    fire_rate_in_seconds=Decimal("0.1")
+                )
+            ]
+        )
+        assert xtce.TriggerSet.from_xsdata(raw, XtceVersion.V1_1) == model
+        assert model.to_xsdata(XtceVersion.V1_1) == raw
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_round_trip_empty(self, version: XtceVersion) -> None:
+        """Preserve an empty trigger set through each version."""
+        model = xtce.TriggerSet()
+
+        assert xtce.TriggerSet.from_xsdata(model.to_xsdata(version), version) == model
+
+    def test_accepts_resolved_triggers(self, trigger_registry: XtceRegistry) -> None:
+        """Accept a set containing valid parameter, container, and periodic triggers."""
+        model = xtce.TriggerSet(
             triggers=[
-                xtce.OnParameterUpdateTrigger(ref="/TestSystem/TestParam1"),  # type: ignore[arg-type]
-                xtce.OnContainerUpdateTrigger(ref="/TestSystem/TestContainer"),  # type: ignore[arg-type]
+                xtce.OnParameterUpdateTrigger(ref=XtcePath("/System/Parameter")),
+                xtce.OnContainerUpdateTrigger(ref=XtcePath("/System/Container")),
                 xtce.OnPeriodicRateTrigger(fire_rate_sec=1.0),
             ]
         )
 
-        report = validate_semantics(trigger_set, db_and_scope)
+        assert _validate_trigger(model, trigger_registry).is_valid
 
-        assert report.is_valid
-
-    def test_validate_semantics_collects_errors_from_all_triggers(
-        self,
-        db_and_scope: tuple[XtceDatabase, XtcePath],
+    def test_collects_errors_from_multiple_triggers(
+        self, trigger_registry: XtceRegistry
     ) -> None:
-        """validate_semantics should collect errors from all triggers in the set."""
-        trigger_set = xtce.TriggerSet(
+        """Collect semantic errors from each invalid child trigger."""
+        model = xtce.TriggerSet(
             triggers=[
-                xtce.OnParameterUpdateTrigger(ref="/TestSystem/InvalidParam"),  # type: ignore[arg-type]
-                xtce.OnContainerUpdateTrigger(ref="/TestSystem/InvalidContainer"),  # type: ignore[arg-type]
+                xtce.OnParameterUpdateTrigger(ref=XtcePath("/System/MissingParameter")),
+                xtce.OnContainerUpdateTrigger(ref=XtcePath("/System/MissingContainer")),
             ]
         )
 
-        report = validate_semantics(trigger_set, db_and_scope)
+        report = _validate_trigger(model, trigger_registry)
 
-        assert not report.is_valid
         assert len(report.errors) == 2
+        assert "/System/MissingParameter" in report.errors[0].message
+        assert "/System/MissingContainer" in report.errors[1].message

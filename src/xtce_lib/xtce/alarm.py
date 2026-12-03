@@ -18,26 +18,26 @@ from .range import FloatRange, MultiRange
 
 
 class BaseAlarm(XtceBaseModel, ABC):
-    """Base class for alarms."""
+    """Abstract base class for alarms."""
 
     name: str | None = None
     """An optional name for the alarm.
 
-    Applicable since: XTCE 1.2
+    **XTCE versions:** 1.2, 1.3
 
     """
 
     description: str | None = None
     """An optional description for the alarm.
 
-    Applicable since: XTCE 1.2
+    **XTCE versions:** 1.2, 1.3
 
     """
 
     ancillary_data: list[AncillaryData] = Field(default_factory=list)
-    """Used to contain any ancillary data associated with this alarm.
+    """Ancillary data associated with this alarm.
 
-    Applicable since: XTCE 1.2
+    **XTCE versions:** 1.2, 1.3
 
     """
 
@@ -171,58 +171,172 @@ class AlarmConditions(XtceBaseModel):
     @classmethod
     def _from_v1_1_kwargs(cls, obj: xtce_1_1.AlarmConditionsType) -> dict[str, Any]:
         kwargs = super()._from_v1_1_kwargs(obj)
-        kwargs["watch_alarm"] = obj.watch_alarm
-        kwargs["warning_alarm"] = obj.warning_alarm
-        kwargs["distress_alarm"] = obj.distress_alarm
-        kwargs["critical_alarm"] = obj.critical_alarm
-        kwargs["severe_alarm"] = obj.severe_alarm
+        kwargs["watch_alarm"] = (
+            MatchCriteria._from_v1_1(obj.watch_alarm)
+            if obj.watch_alarm is not None
+            else None
+        )
+        kwargs["warning_alarm"] = (
+            MatchCriteria._from_v1_1(obj.warning_alarm)
+            if obj.warning_alarm is not None
+            else None
+        )
+        kwargs["distress_alarm"] = (
+            MatchCriteria._from_v1_1(obj.distress_alarm)
+            if obj.distress_alarm is not None
+            else None
+        )
+        kwargs["critical_alarm"] = (
+            MatchCriteria._from_v1_1(obj.critical_alarm)
+            if obj.critical_alarm is not None
+            else None
+        )
+        kwargs["severe_alarm"] = (
+            MatchCriteria._from_v1_1(obj.severe_alarm)
+            if obj.severe_alarm is not None
+            else None
+        )
         return kwargs
 
     @classmethod
     def _from_v1_2_kwargs(cls, obj: xtce_1_2.AlarmConditionsType) -> dict[str, Any]:
         kwargs = super()._from_v1_2_kwargs(obj)
-        kwargs["watch_alarm"] = obj.watch_alarm
-        kwargs["warning_alarm"] = obj.warning_alarm
-        kwargs["distress_alarm"] = obj.distress_alarm
-        kwargs["critical_alarm"] = obj.critical_alarm
-        kwargs["severe_alarm"] = obj.severe_alarm
+        kwargs["watch_alarm"] = (
+            MatchCriteria._from_v1_2(obj.watch_alarm)
+            if obj.watch_alarm is not None
+            else None
+        )
+        kwargs["warning_alarm"] = (
+            MatchCriteria._from_v1_2(obj.warning_alarm)
+            if obj.warning_alarm is not None
+            else None
+        )
+        kwargs["distress_alarm"] = (
+            MatchCriteria._from_v1_2(obj.distress_alarm)
+            if obj.distress_alarm is not None
+            else None
+        )
+        kwargs["critical_alarm"] = (
+            MatchCriteria._from_v1_2(obj.critical_alarm)
+            if obj.critical_alarm is not None
+            else None
+        )
+        kwargs["severe_alarm"] = (
+            MatchCriteria._from_v1_2(obj.severe_alarm)
+            if obj.severe_alarm is not None
+            else None
+        )
         return kwargs
 
     @classmethod
     def _from_v1_3_kwargs(cls, obj: xtce_1_3.AlarmConditionsType) -> dict[str, Any]:
         kwargs = super()._from_v1_3_kwargs(obj)
-        kwargs["watch_alarm"] = obj.watch_alarm
-        kwargs["warning_alarm"] = obj.warning_alarm
-        kwargs["distress_alarm"] = obj.distress_alarm
-        kwargs["critical_alarm"] = obj.critical_alarm
-        kwargs["severe_alarm"] = obj.severe_alarm
+        kwargs["watch_alarm"] = (
+            MatchCriteria._from_v1_3(obj.watch_alarm)
+            if obj.watch_alarm is not None
+            else None
+        )
+        kwargs["warning_alarm"] = (
+            MatchCriteria._from_v1_3(obj.warning_alarm)
+            if obj.warning_alarm is not None
+            else None
+        )
+        kwargs["distress_alarm"] = (
+            MatchCriteria._from_v1_3(obj.distress_alarm)
+            if obj.distress_alarm is not None
+            else None
+        )
+        kwargs["critical_alarm"] = (
+            MatchCriteria._from_v1_3(obj.critical_alarm)
+            if obj.critical_alarm is not None
+            else None
+        )
+        kwargs["severe_alarm"] = (
+            MatchCriteria._from_v1_3(obj.severe_alarm)
+            if obj.severe_alarm is not None
+            else None
+        )
         return kwargs
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
         kwargs = super()._to_v1_1_kwargs(policy)
-        kwargs["watch_alarm"] = self.watch_alarm
-        kwargs["warning_alarm"] = self.warning_alarm
-        kwargs["distress_alarm"] = self.distress_alarm
-        kwargs["critical_alarm"] = self.critical_alarm
-        kwargs["severe_alarm"] = self.severe_alarm
+        kwargs["watch_alarm"] = (
+            self.watch_alarm._to_v1_1(policy) if self.watch_alarm is not None else None
+        )
+        kwargs["warning_alarm"] = (
+            self.warning_alarm._to_v1_1(policy)
+            if self.warning_alarm is not None
+            else None
+        )
+        kwargs["distress_alarm"] = (
+            self.distress_alarm._to_v1_1(policy)
+            if self.distress_alarm is not None
+            else None
+        )
+        kwargs["critical_alarm"] = (
+            self.critical_alarm._to_v1_1(policy)
+            if self.critical_alarm is not None
+            else None
+        )
+        kwargs["severe_alarm"] = (
+            self.severe_alarm._to_v1_1(policy)
+            if self.severe_alarm is not None
+            else None
+        )
         return kwargs
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
         kwargs = super()._to_v1_2_kwargs(policy)
-        kwargs["watch_alarm"] = self.watch_alarm
-        kwargs["warning_alarm"] = self.warning_alarm
-        kwargs["distress_alarm"] = self.distress_alarm
-        kwargs["critical_alarm"] = self.critical_alarm
-        kwargs["severe_alarm"] = self.severe_alarm
+        kwargs["watch_alarm"] = (
+            self.watch_alarm._to_v1_2(policy) if self.watch_alarm is not None else None
+        )
+        kwargs["warning_alarm"] = (
+            self.warning_alarm._to_v1_2(policy)
+            if self.warning_alarm is not None
+            else None
+        )
+        kwargs["distress_alarm"] = (
+            self.distress_alarm._to_v1_2(policy)
+            if self.distress_alarm is not None
+            else None
+        )
+        kwargs["critical_alarm"] = (
+            self.critical_alarm._to_v1_2(policy)
+            if self.critical_alarm is not None
+            else None
+        )
+        kwargs["severe_alarm"] = (
+            self.severe_alarm._to_v1_2(policy)
+            if self.severe_alarm is not None
+            else None
+        )
         return kwargs
 
     def _to_v1_3_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
         kwargs = super()._to_v1_3_kwargs(policy)
-        kwargs["watch_alarm"] = self.watch_alarm
-        kwargs["warning_alarm"] = self.warning_alarm
-        kwargs["distress_alarm"] = self.distress_alarm
-        kwargs["critical_alarm"] = self.critical_alarm
-        kwargs["severe_alarm"] = self.severe_alarm
+        kwargs["watch_alarm"] = (
+            self.watch_alarm._to_v1_3(policy) if self.watch_alarm is not None else None
+        )
+        kwargs["warning_alarm"] = (
+            self.warning_alarm._to_v1_3(policy)
+            if self.warning_alarm is not None
+            else None
+        )
+        kwargs["distress_alarm"] = (
+            self.distress_alarm._to_v1_3(policy)
+            if self.distress_alarm is not None
+            else None
+        )
+        kwargs["critical_alarm"] = (
+            self.critical_alarm._to_v1_3(policy)
+            if self.critical_alarm is not None
+            else None
+        )
+        kwargs["severe_alarm"] = (
+            self.severe_alarm._to_v1_3(policy)
+            if self.severe_alarm is not None
+            else None
+        )
         return kwargs
 
 
@@ -351,8 +465,23 @@ class Alarm(BaseAlarm, ABC):
         return kwargs
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
-        # xtce_1_1.AlarmType has no parents
-        kwargs = {}
+        self._enforce_unsupported_field(
+            field_name="min_conformances",
+            current_value=self.min_conformances,
+            empty_value=self.min_violations,
+            target_version=XtceVersion.V1_1,
+            policy=policy,
+        )
+        self._enforce_unsupported_field(
+            field_name="disabled",
+            current_value=self.disabled,
+            empty_value=False,
+            target_version=XtceVersion.V1_1,
+            policy=policy,
+        )
+        kwargs = super()._to_v1_1_kwargs(policy)
+        if isinstance(self.alarm, CustomAlarm):
+            self.alarm._to_v1_1_kwargs(policy)
         kwargs["choice"] = (
             self.alarm._to_v1_1(policy)
             if isinstance(self.alarm, AlarmConditions)

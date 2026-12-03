@@ -6,7 +6,7 @@ The unified model is a superset of the contents of XTCE versions 1.1, 1.2 and 1.
 from xtce_lib import xtce
 ```
 
-Version badges show which XTCE versions a model can be converted to directly. Green indicates the model can be converted to that target version. Red indicates that conversion raises `XtceUnsupportedError`. Some fields or nested models may have additional restrictions. See [XTCE version compatibility](../xtce-version-compatibility.md) for export options and errors.
+Model badges show which XTCE versions the model can be converted to directly. Green indicates direct conversion is available, red indicates that it raises `XtceUnsupportedError`. Field badges show which versions serialize that field. A red field badge means a non-default value cannot be represented in that version and may raise `XtceDowngradeError` under the strict policy. See [XTCE version compatibility](../xtce-version-compatibility.md) for export options and errors.
 
 ## Model Reference
 
@@ -38,3 +38,5 @@ Version badges show which XTCE versions a model can be converted to directly. Gr
         - MessageRef
         - Alias
         - AncillaryData
+
+<!-- TODO figure out how to order class attributes (name should be first, then short description, etc.) -->

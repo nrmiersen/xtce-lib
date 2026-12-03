@@ -15,7 +15,7 @@ XTCE databases are XML documents governed by a versioned schema[^2]. Python's st
 
 ## Why `xtce-lib`?
 
-Here's a example of a simple XTCE 1.3 database:
+Here's an example of a simple XTCE 1.3 database:
 
 ??? info "TestSat-XTCE.xml"
 
@@ -110,8 +110,8 @@ The XML tree API is flexible, but it doesn't know XTCE's types or validate the d
 `xsdata` can generate Python dataclasses from an XTCE schema. Without `xtce-lib`, you'll need to get the [schema files](https://www.omg.org/spec/XTCE), generate the bindings you need, and keep the version-specific packages up to date yourself.
 
 ```bash
-pip install "xsdata[cli]"
-xsdata generate schemas/dtc-25-02-18.xsd --package generated.xtce_1_3
+$ python -m pip install "xsdata[cli]"
+$ xsdata generate schemas/dtc-25-02-18.xsd --package generated.xtce_1_3
 ```
 
 ```python
@@ -251,6 +251,7 @@ xtcedb.to_file("TestSat-XTCE-1.1.xml", XtceVersion.V1_1)
     Not every model field is available in every XTCE version. For example, XTCE 1.1 doesn't have a `SpaceSystem.system_type` field. If you create a model and set `system_type` to something other than the default value, then try to output a XTCE 1.1 file, you'll get an exception. See [XTCE Version Compatibility](xtce-version-compatibility.md) for more details.
 
 `xtce-lib` does more than just make it easy to generate XTCE files. See these other pages to learn more about `xtce-lib`'s functionality:
+
 - [Schema and Semantic Validation](validation.md)
 - [Reading XTCE Files](reading-xtce.md)
 
@@ -258,10 +259,10 @@ xtcedb.to_file("TestSat-XTCE-1.1.xml", XtceVersion.V1_1)
 
 ### Installation
 
-=== "pip"
+=== "python -m pip"
 
     ```
-    pip install xtce-lib==0.1.0a5
+    python -m pip install xtce-lib==0.1.0a5
     ```
 
 === "uv"
@@ -294,11 +295,14 @@ from xtce_lib import XtceVersion
 xtcedb.to_file("MySatellite.xml", XtceVersion.V1_3)
 ```
 
-## TODO
+<!-- ## TODO
 - Why use `xtce-lib`?
 - Finish 'Output a File'
 - Clean up API reference
 - Describe XtcePath
 - Describe converting between versions
 - Describe reading an XTCE file
-- Describe validation
+- Describe validation -->
+
+## Disclaimer
+This project is an independent open-source implementation and is not affiliated with, endorsed by, or sponsored by the Object Management Group (OMG). XTCE is a specification developed by OMG. All trademarks are the property of their respective owners.

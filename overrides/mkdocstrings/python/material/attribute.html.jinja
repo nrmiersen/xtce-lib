@@ -1,5 +1,18 @@
 {% extends "_base/attribute.html.jinja" %}
 
+{% macro xtce_versions_for(attribute) -%}
+  {% set result = namespace(versions="") %}
+  {% if attribute.docstring %}
+    {% for line in attribute.docstring.value.splitlines() %}
+      {% set line = line.strip() %}
+      {% if line.startswith("**XTCE versions:**") %}
+        {% set result.versions = line.split("**XTCE versions:**", 1)[1].strip().rstrip(".") %}
+      {% endif %}
+    {% endfor %}
+  {% endif %}
+  {{- result.versions -}}
+{%- endmacro %}
+
 {% macro annotated_constraints(expression) %}
   {% if expression.operator is defined and expression.operator == "|" %}
     {{ annotated_constraints(expression.left) }}
@@ -19,7 +32,41 @@
   {% with labels = attribute.labels|reject("equalto", "pydantic-field")|list %}
     {% include "labels.html.jinja" with context %}
   {% endwith %}
+  {% set version_text = xtce_versions_for(attribute) %}
+  {% if version_text %}
+    {% set supported_versions = version_text.split(",")|map("trim")|list %}
+    {% for version in ("1.1", "1.2", "1.3") %}
+      {% set supported = version in supported_versions %}
+      {% set status = "supported" if supported else "unsupported" %}
+      {% set tooltip_id = attribute.path ~ ".xtce-version-" ~ version %}
+      <span class="xtce-version-badge xtce-version-badge--{{ status }}" tabindex="0" aria-label="XTCE {{ version }}: field {{ status }}" aria-describedby="{{ tooltip_id }}">
+        <span class="xtce-version-label">{{ version }}</span>
+        <span class="xtce-version-tooltip" id="{{ tooltip_id }}">
+          {% if supported %}This field is represented in XTCE {{ version }}.{% else %}This field is not represented in XTCE {{ version }}. A non-default value may be lost during export or raise XtceDowngradeError under the strict policy.{% endif %}
+          <autoref identifier="xtce-version-compatibility">Version compatibility guide</autoref>
+        </span>
+      </span>
+    {% endfor %}
+  {% endif %}
 {% endblock labels %}
+
+{% block docstring scoped %}
+  {% set version_text = xtce_versions_for(attribute) %}
+  {% if version_text and attribute.docstring %}
+    {% set lines = namespace(values=[]) %}
+    {% for line in attribute.docstring.value.splitlines() %}
+      {% if not line.strip().startswith("**XTCE versions:**") %}
+        {% if lines.values.append(line) %}{% endif %}
+      {% endif %}
+    {% endfor %}
+    {% set description = lines.values|join("\n")|trim %}
+    {% if description %}
+      {{ description|convert_markdown(heading_level, html_id, autoref_hook=AutorefsHook(attribute, config)) }}
+    {% endif %}
+  {% else %}
+    {{ super() }}
+  {% endif %}
+{% endblock docstring %}
 
 {% block contents scoped %}
   {{ super() }}
@@ -47,9 +94,17 @@
     {% endif %}
     {{ annotated_constraints(attribute.annotation) }}
     {% if "examples" in metadata and metadata.examples.elements is defined and metadata.examples.elements %}
-      <p class="api-field-metadata"><strong>Examples:</strong>
-        {% for example in metadata.examples.elements %}<code>{{ example }}</code>{% if not loop.last %}, {% endif %}{% endfor %}
-      </p>
+      {% set examples = metadata.examples.elements|map("string")|list %}
+      {% if examples|join(", ")|length > 80 or "\n" in examples|join %}
+        <p class="api-field-metadata"><strong>Examples:</strong></p>
+        <ul class="api-field-examples">
+          {% for example in examples %}<li><code>{{ example }}</code></li>{% endfor %}
+        </ul>
+      {% else %}
+        <p class="api-field-metadata"><strong>Examples:</strong>
+          {% for example in examples %}<code>{{ example }}</code>{% if not loop.last %}, {% endif %}{% endfor %}
+        </p>
+      {% endif %}
     {% elif "examples" in metadata and metadata.examples.elements is not defined %}
       <p class="api-field-metadata"><strong>Examples:</strong> <code>{{ metadata.examples }}</code></p>
     {% endif %}

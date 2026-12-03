@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import json
 from typing import Annotated, Any
 
 from pydantic import AfterValidator, Field
@@ -11,7 +12,13 @@ from xtce_lib.common.xtce_path import XtcePath, require_regex
 from xtce_lib.common.xtce_version import XtceVersion
 from xtce_lib.exceptions import DowngradePolicy
 from xtce_lib.generated import xtce_1_1, xtce_1_2, xtce_1_3
-from xtce_lib.xtce._util import coerce, uncoerce
+from xtce_lib.xtce._util import (
+    XtceInitialValue,
+    coerce,
+    json_initial_value,
+    reject_json_constant,
+    uncoerce,
+)
 
 from ._base import XtceBaseModel
 from ._pattern import NAME_REF_W_PATH
@@ -751,8 +758,14 @@ class EnumeratedParameter(EnumeratedData):
 class ArrayParameter(ArrayData):
     """Define an array parameter."""
 
-    dimensions: list[Dimension] = Field(default_factory=list)
-    """The dimensions of this array parameter."""
+    dimensions: list[Dimension | None] = Field(..., min_length=1)
+    """The dimensions of this array parameter.
+
+    A `None` entry indicates bounds unknown in XTCE 1.1. All bounds must be supplied
+    before exporting to XTCE 1.2 or later. Exporting known bounds to XTCE 1.1
+    retains only the dimension count and applies the downgrade policy.
+
+    """
 
     _v1_1_type = xtce_1_1.ArrayDataTypeType
     _v1_2_type = xtce_1_2.ArrayParameterType
@@ -761,11 +774,7 @@ class ArrayParameter(ArrayData):
     @classmethod
     def _from_v1_1_kwargs(cls, obj: xtce_1_1.ArrayDataTypeType) -> dict[str, Any]:
         kwargs = super()._from_v1_1_kwargs(obj)
-        # TODO maybe find a better way to handle this
-        kwargs["dimensions"] = [
-            Dimension(start_index=0, end_index=1)
-            for _ in range(obj.number_of_dimensions)
-        ]
+        kwargs["dimensions"] = [None] * obj.number_of_dimensions
         return kwargs
 
     @classmethod
@@ -785,15 +794,28 @@ class ArrayParameter(ArrayData):
         return kwargs
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        if any(dimension is not None for dimension in self.dimensions):
+            self._handle_downgrade(
+                "Data Loss Warning: The bounds in 'dimensions' are not supported "
+                "in XTCE version 1.1; only the dimension count will be retained.",
+                policy,
+            )
         kwargs = super()._to_v1_1_kwargs(
             policy, number_of_dimensions=len(self.dimensions)
         )
         return kwargs
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        if any(dimension is None for dimension in self.dimensions):
+            self._enforce_required_field(
+                field_name="dimensions",
+                current_value=None,
+                target_version=XtceVersion.V1_2,
+                policy=policy,
+            )
         kwargs = super()._to_v1_2_kwargs(policy)
         kwargs["dimension_list"] = self._build_set(
-            items=self.dimensions,
+            items=[dimension for dimension in self.dimensions if dimension is not None],
             set_class=xtce_1_2.DimensionListType,
             kwarg_name="dimension",
             converter=lambda dim: dim._to_v1_2(policy),
@@ -801,9 +823,16 @@ class ArrayParameter(ArrayData):
         return kwargs
 
     def _to_v1_3_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        if any(dimension is None for dimension in self.dimensions):
+            self._enforce_required_field(
+                field_name="dimensions",
+                current_value=None,
+                target_version=XtceVersion.V1_3,
+                policy=policy,
+            )
         kwargs = super()._to_v1_3_kwargs(policy)
         kwargs["dimension_list"] = self._build_set(
-            items=self.dimensions,
+            items=[dimension for dimension in self.dimensions if dimension is not None],
             set_class=xtce_1_3.DimensionListType,
             kwarg_name="dimension",
             converter=lambda dim: dim._to_v1_3(policy),
@@ -1302,15 +1331,36 @@ class Parameter(NameDescriptionBase):
         | datetime.timedelta
         | datetime.datetime
         | list[
-            int | float | str | bool | bytes | datetime.timedelta | datetime.datetime
+            int
+            | float
+            | str
+            | bool
+            | bytes
+            | datetime.timedelta
+            | datetime.datetime
+            | list[XtceInitialValue]
+            | dict[str, XtceInitialValue]
         ]
         | dict[
             str,
-            int | float | str | bool | bytes | datetime.timedelta | datetime.datetime,
+            int
+            | float
+            | str
+            | bool
+            | bytes
+            | datetime.timedelta
+            | datetime.datetime
+            | list[XtceInitialValue]
+            | dict[str, XtceInitialValue],
         ]
         | None
     ) = None
-    """The initial value of the parameter."""
+    """The initial value of the parameter.
+
+    XTCE 1.3 import interprets valid JSON arrays and objects as composite values,
+    even when the referenced type is a string. JSON strings within composites remain
+    strings; bytes and time values cannot be recovered without resolving their types.
+    """
 
     properties: ParameterProperties | None = None
     """Optional additional properties for the parameter."""
@@ -1318,7 +1368,6 @@ class Parameter(NameDescriptionBase):
     # TODO verify ref exists
     # TODO verify initial value is correct type
     # TODO verify initial value is within the bounds of the referenced parameter
-    # TODO need handling for lists/dicts
 
     _v1_1_type = xtce_1_1.ParameterSetType.Parameter
     _v1_2_type = xtce_1_2.ParameterType
@@ -1358,9 +1407,21 @@ class Parameter(NameDescriptionBase):
     def _from_v1_3_kwargs(cls, obj: xtce_1_3.ParameterType) -> dict[str, Any]:
         kwargs = super()._from_v1_3_kwargs(obj)
         kwargs["parameter_type_ref"] = XtcePath(obj.parameter_type_ref)
-        kwargs["initial_value"] = (
-            coerce(obj.initial_value) if obj.initial_value is not None else None
-        )
+        if obj.initial_value is not None:
+            value = obj.initial_value
+            if value.lstrip().startswith(("[", "{")):
+                try:
+                    parsed = json.loads(value, parse_constant=reject_json_constant)
+                except ValueError:
+                    parsed = None
+                if isinstance(parsed, (list, dict)):
+                    kwargs["initial_value"] = parsed
+                else:
+                    kwargs["initial_value"] = coerce(value)
+            else:
+                kwargs["initial_value"] = coerce(value)
+        else:
+            kwargs["initial_value"] = None
         kwargs["properties"] = (
             ParameterProperties._from_v1_3(obj.parameter_properties)
             if obj.parameter_properties is not None
@@ -1369,12 +1430,20 @@ class Parameter(NameDescriptionBase):
         return kwargs
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        if isinstance(self.initial_value, (list, dict)):
+            self._enforce_unsupported_field(
+                field_name="initial_value",
+                current_value=self.initial_value,
+                target_version=XtceVersion.V1_1,
+                policy=policy,
+                empty_value=None,
+            )
         kwargs = super()._to_v1_1_kwargs(policy)
         kwargs["parameter_type_ref"] = str(self.parameter_type_ref)
         if self.initial_value is None:
             initial_value = None
         elif isinstance(self.initial_value, (list, dict)):
-            initial_value = str(self.initial_value)
+            initial_value = None
         else:
             initial_value = uncoerce(self.initial_value)
         kwargs["initial_value"] = initial_value
@@ -1384,12 +1453,22 @@ class Parameter(NameDescriptionBase):
         return kwargs
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        if isinstance(self.initial_value, (list, dict)):
+            self._enforce_unsupported_field(
+                field_name="initial_value",
+                current_value=self.initial_value,
+                target_version=XtceVersion.V1_2,
+                policy=policy,
+                empty_value=None,
+            )
         kwargs = super()._to_v1_2_kwargs(policy)
         kwargs["parameter_type_ref"] = str(self.parameter_type_ref)
         if self.initial_value is None:
             initial_value = None
         elif isinstance(self.initial_value, (list, dict)):
-            initial_value = str(self.initial_value)
+            initial_value = None
+        elif isinstance(self.initial_value, bool):
+            initial_value = str(self.initial_value).lower()
         else:
             initial_value = uncoerce(self.initial_value)
         kwargs["initial_value"] = initial_value
@@ -1404,7 +1483,11 @@ class Parameter(NameDescriptionBase):
         if self.initial_value is None:
             initial_value = None
         elif isinstance(self.initial_value, (list, dict)):
-            initial_value = str(self.initial_value)
+            initial_value = json.dumps(
+                self.initial_value, default=json_initial_value, allow_nan=False
+            )
+        elif isinstance(self.initial_value, bool):
+            initial_value = str(self.initial_value).lower()
         else:
             initial_value = uncoerce(self.initial_value)
         kwargs["initial_value"] = initial_value

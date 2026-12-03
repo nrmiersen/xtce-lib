@@ -1,1 +1,30 @@
 {% extends "class.html.jinja" %}
+
+{% macro annotation(expression) -%}
+  {%- if config.unwrap_annotated and expression.operator is defined and expression.operator == "|" -%}
+    {{ annotation(expression.left) }} | {{ annotation(expression.right) }}
+  {%- elif config.unwrap_annotated and expression.canonical_path is defined and expression.canonical_path in ("typing.Annotated", "typing_extensions.Annotated") and expression.slice.elements is defined -%}
+    {{ annotation(expression.slice.elements[0]) }}
+  {%- else -%}
+    {{ expression }}
+  {%- endif -%}
+{%- endmacro %}
+
+{% block signature scoped %}
+  {% if class.path.startswith("xtce_lib.xtce.") and config.show_signature and config.separate_signature %}
+    {% set fields = [] %}
+    {% for member in all_members.values() if "pydantic-field" in member.labels and not member.name.startswith("_") %}
+      {% if fields.append(member) %}{% endif %}
+    {% endfor %}
+    <div class="doc-signature">
+      {% filter highlight(language="python") %}
+class {{ class.name }}(
+{% if fields %}    *,
+{% endif %}{% for field in fields %}    {{ field.name }}{% if config.show_signature_annotations and field.annotation is not none %}: {{ annotation(field.annotation) }}{% endif %}{% if "default_factory" in field.extra.griffe_pydantic.constraints %} = <factory>{% elif field.value is not none %} = {{ field.value }}{% endif %},
+{% endfor %})
+      {% endfilter %}
+    </div>
+  {% else %}
+    {{ super() }}
+  {% endif %}
+{% endblock signature %}

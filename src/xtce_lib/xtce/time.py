@@ -10,7 +10,7 @@ from xtce_lib.common.validation import ValidationReport, XtceSemanticError
 from xtce_lib.common.xtce_path import XtcePath
 from xtce_lib.common.xtce_registry import XtceRegistry
 from xtce_lib.common.xtce_version import XtceVersion
-from xtce_lib.exceptions import DowngradePolicy
+from xtce_lib.exceptions import DowngradePolicy, XtceUnsupportedError
 from xtce_lib.generated import xtce_1_1, xtce_1_2, xtce_1_3
 
 from ._base import XtceBaseModel
@@ -194,7 +194,10 @@ class ReferenceTime(XtceBaseModel):
 
     If using a `datetime.date`, the time is assumed to be 00:00:00.
 
-    `datetime.datetime` is only supported by XTCE 1.2 and later.
+    `datetime.datetime` is only supported by XTCE 1.2 and later. When exported to
+    XTCE 1.1, strict downgrade rejects it; warning and ignore policies drop its time.
+    XTCE 1.1 supports only the TAI named epoch, and other named epochs cannot be
+    exported even with warning or ignore policies.
 
     """
 
@@ -345,7 +348,13 @@ class ReferenceTime(XtceBaseModel):
         return kwargs
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
-        if self.epoch is not None:
+        if isinstance(self.epoch, datetime.datetime):
+            self._handle_downgrade(
+                "Data Loss Warning: The time portion of the 'epoch' datetime "
+                "is not supported in XTCE version 1.1 and will be lost during export.",
+                policy,
+            )
+        elif self.epoch is not None:
             self._enforce_restricted_type(
                 field_name="epoch",
                 current_value=self.epoch,
@@ -360,14 +369,16 @@ class ReferenceTime(XtceBaseModel):
         ) -> XmlDate | xtce_1_1.EpochTypeValue:
             match epoch:
                 case datetime.datetime():
-                    # If this is used, an exception/warning may be raised above
-                    # depending on the downgrade policy. If DowngradePolicy.IGNORE is
-                    # used, just the time portion will be dropped.
                     return XmlDate.from_datetime(epoch)
                 case datetime.date():
                     return XmlDate.from_date(epoch)
                 case EpochTime():
-                    return xtce_1_1.EpochTypeValue(epoch.value)
+                    try:
+                        return xtce_1_1.EpochTypeValue(epoch.value)
+                    except ValueError as exc:
+                        raise XtceUnsupportedError(
+                            XtceVersion.V1_1, f"{epoch.value} epoch"
+                        ) from exc
                 case _:
                     assert_never(epoch)
 

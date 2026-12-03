@@ -12,35 +12,40 @@ from ._base import XtceBaseModel
 
 
 class Alias(XtceBaseModel):
-    """Used to contain an alternate name or ID for the object.
+    """Define an alternate name or ID for the object.
 
     For example, a parameter may have a mnemonic, an on-board id, and special IDs used
     by various ground software applications; all of these are aliases. Some ground
     system processing equipment has some severe naming restrictions on parameters (e.g.,
     names must be less than 12 characters, single case or integral id's only); their
-    aliases provide a means of capturing each name in a "namespace". Note: the name is
-    not reference-able (it cannot be used in a name reference substituting for the name
-    of the item of interest).
+    aliases provide a means of capturing each name in a "namespace".
+
+    Note: the name is not reference-able (it cannot be used in a name reference
+    substituting for the name of the item of interest).
 
     """
 
     namespace: str = Field(..., examples=["Bus", "Payload", "Ground"])
-    """Aliases should be grouped together in a "namespace" so that they can be switched
-    in and out of data extractions.
+    """The namespace for this alias.
 
     The namespace generally identifies the purpose of the alternate name, whether for
     software variable names, additional operator names, or whatever the purpose.
 
+    **XTCE versions:** 1.1, 1.2, 1.3
+
     """
 
     alias: str = Field(
-        ..., examples=["BatteryVoltage", "BusBatteryVoltage", "BattVolt"]
+        ...,
+        examples=["BatteryVoltage", "BusBatteryVoltage", "BattVolt"],
     )
-    """The alternate name or ID to use.
+    """The alternate name or ID for the object.
 
     The alias does not have the restrictions that apply to name attributes. This is
     useful for capturing legacy identifiers for systems with unusual naming conventions.
     It is also useful for capturing variable names in software, amongst other things.
+
+    **XTCE versions:** 1.1, 1.2, 1.3
 
     """
 
@@ -97,7 +102,11 @@ class AncillaryData(XtceBaseModel):
     """
 
     name: str = Field(..., examples=["ContainerSize", "SizeRangeDict", "SizeRangeXml"])
-    """The identifier for this ancillary data."""
+    """The identifier for this ancillary data.
+
+    **XTCE versions:** 1.1, 1.2, 1.3
+
+    """
 
     value: str = Field(
         default="",
@@ -107,13 +116,21 @@ class AncillaryData(XtceBaseModel):
             "<SizeRange><MinSize>1</MinSize><MaxSize>10</MaxSize></SizeRange>",
         ],
     )
-    """The value to store as ancillary data."""
+    """The value to store as ancillary data.
+
+    **XTCE versions:** 1.1, 1.2, 1.3
+
+    """
 
     mime_type: str = Field(
         default="text/plain",
         examples=["text/plain", "application/json", "application/xml"],
     )
-    """Optional text encoding method for the element text content of this element."""
+    """Optional text encoding method for the element text content of this element.
+
+    **XTCE versions:** 1.1, 1.2, 1.3
+
+    """
 
     href: str | None = Field(
         default=None,
@@ -123,7 +140,11 @@ class AncillaryData(XtceBaseModel):
             "ftp://example.com/data",
         ],
     )
-    """Optional Uniform Resource Identifier for this ancillary data."""
+    """Optional Uniform Resource Identifier for this ancillary data.
+
+    **XTCE versions:** 1.1, 1.2, 1.3
+
+    """
 
     _v1_1_type = xtce_1_1.DescriptionType.AncillaryDataSet.AncillaryData
     _v1_2_type = xtce_1_2.AncillaryDataType
@@ -197,7 +218,11 @@ class DescriptionBase(XtceBaseModel, ABC):
             "An unsigned 8-bit integer",
         ],
     )
-    """Optional short description to be used for explanation of this element."""
+    """Optional short description to be used for explanation of this element.
+
+    **XTCE versions:** 1.1, 1.2, 1.3
+
+    """
 
     long_description: str | None = Field(
         default=None,
@@ -222,13 +247,23 @@ class DescriptionBase(XtceBaseModel, ABC):
 
     Long descriptions are of unbounded length.
 
+    **XTCE versions:** 1.1, 1.2, 1.3
+
     """
 
     aliases: list[Alias] = Field(default_factory=list)
-    """Used to contain alternate names or IDs for the element."""
+    """Used to contain alternate names or IDs for the element.
+
+    **XTCE versions:** 1.1, 1.2, 1.3
+
+    """
 
     ancillary_data: list[AncillaryData] = Field(default_factory=list)
-    """Used to contain any ancillary data associated with the element."""
+    """Used to contain any ancillary data associated with the element.
+
+    **XTCE versions:** 1.1, 1.2, 1.3
+
+    """
 
     _v1_1_type = xtce_1_1.DescriptionType
     _v1_2_type = xtce_1_2.DescriptionType
@@ -357,7 +392,11 @@ class NameDescriptionBase(DescriptionBase, ABC):
         pattern=r"^[^./:\[\] ]+$",
         examples=["BatteryVoltage", "setSpeed", "uint8"],
     )
-    """The name of this element."""
+    """The name of this element.
+
+    **XTCE versions:** 1.1, 1.2, 1.3
+
+    """
 
     _v1_1_type = xtce_1_1.NameDescriptionType
     _v1_2_type = xtce_1_2.NameDescriptionType
@@ -407,7 +446,11 @@ class OptionalNameDescriptionBase(DescriptionBase, ABC):
         pattern=r"^[^.\[\]:/ \t]+$",
         examples=["SpeedCommandVerifier", "LogMessageSet"],
     )
-    """The optional name of this element."""
+    """The optional name of this element.
+
+    **XTCE versions:** 1.1, 1.2, 1.3
+
+    """
 
     _v1_1_type = xtce_1_1.OptionalNameDescriptionType
     _v1_2_type = xtce_1_2.OptionalNameDescriptionType

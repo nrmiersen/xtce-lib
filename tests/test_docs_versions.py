@@ -84,6 +84,8 @@ def test_api_member_details_include_types_without_summary_tables(
 
     page = html.parse(str(tmp_path / "site/api/xtce/commands/index.html"))
     model = page.xpath('//*[@id="xtce_lib.xtce.IntegerArgument"]/parent::div')[0]
+    constructor = model.xpath('./div[contains(@class, "doc-signature")]')[0]
+    assert "size_in_bits: Literal[-1] | int = 32" in constructor.text_content()
     summaries = model.xpath('.//span[@class="doc-section-title"]/text()')
     assert "Methods:" not in summaries
     assert "Attributes:" not in summaries
@@ -150,11 +152,57 @@ def test_api_member_details_include_types_without_summary_tables(
     dimensions = page.xpath('//*[@id="xtce_lib.xtce.ArrayArgument.dimensions"]/..')[0]
     dimensions_text = " ".join(dimensions.text_content().split())
     assert "Minimum length: 1" in dimensions_text
-    assert "Factory defaults may not be validated" in dimensions_text
+    assert "Required" in dimensions_text
+    assert "Factory defaults may not be validated" not in dimensions_text
+
+    alarms = html.parse(str(tmp_path / "site/api/xtce/alarms/index.html"))
+    name_field = alarms.xpath('//*[@id="xtce_lib.xtce.CustomAlarm.name"]/..')[0]
+    badges = name_field.xpath('.//span[contains(@class, "xtce-version-badge ")]')
+    labels = [
+        badge.xpath('./span[@class="xtce-version-label"]/text()')[0] for badge in badges
+    ]
+    assert labels == list(VERSIONS)
+    assert "An optional name for the alarm." in name_field.text_content()
+    assert "XTCE versions:" not in name_field.text_content()
+    for version, badge in zip(VERSIONS, badges, strict=True):
+        status = "unsupported" if version == "1.1" else "supported"
+        assert f"xtce-version-badge--{status}" in badge.get("class", "")
+        assert badge.get("aria-label") == f"XTCE {version}: field {status}"
+
+    alarm = alarms.xpath('//*[@id="xtce_lib.xtce.AlarmConditions"]/..')[0]
+    alarm_signature = alarm.xpath('./div[contains(@class, "doc-signature")]')[0]
+    signature_text = " ".join(alarm_signature.text_content().split())
+    assert signature_text.startswith("class AlarmConditions( *,")
+    for name in (
+        "watch_alarm",
+        "warning_alarm",
+        "distress_alarm",
+        "critical_alarm",
+        "severe_alarm",
+    ):
+        assert f"{name}: MatchCriteria | None = None" in signature_text
+    assert "_v1_1_type" not in signature_text
+
+    space_system = html.parse(str(tmp_path / "site/api/xtce/index.html"))
+    model = space_system.xpath('//*[@id="xtce_lib.xtce.SpaceSystem"]/..')[0]
+    signature = model.xpath('./div[contains(@class, "doc-signature")]')[0]
+    signature_text = " ".join(signature.text_content().split())
+    assert "name: str," in signature_text
+    assert "aliases: list[Alias] = <factory>" in signature_text
+    assert "header: Header | None = None" in signature_text
+
+    notes = space_system.xpath('//*[@id="xtce_lib.xtce.Header.notes"]/..')[0]
+    examples = notes.xpath('.//ul[@class="api-field-examples"]/li/code/text()')
+    assert examples == [
+        "['This XTCE is intended for use with CONKSAT-1.', "
+        "'This XTCE contains separate SpaceSystems for each subsystem.']",
+        "['For operator safety, do not read line 42.']",
+    ]
 
     data_types = html.parse(str(tmp_path / "site/api/xtce/data-types/index.html"))
     symbol = data_types.xpath('//*[@id="xtce_lib.xtce.Unit.symbol"]/..')[0]
     assert "Examples: 'm/s^2', 'V', 'byte'" in " ".join(symbol.text_content().split())
+    assert not symbol.xpath('.//ul[@class="api-field-examples"]')
 
     encodings = html.parse(str(tmp_path / "site/api/xtce/encodings/index.html"))
     leading_size = encodings.xpath(

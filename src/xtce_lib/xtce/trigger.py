@@ -265,7 +265,7 @@ class OnPeriodicRateTrigger(BaseTrigger):
         cls, obj: xtce_1_1.TriggerSetType.OnPeriodicRateTrigger
     ) -> dict[str, Any]:
         kwargs = super()._from_v1_1_kwargs(obj)
-        kwargs["fire_rate_sec"] = int(obj.fire_rate_in_seconds)
+        kwargs["fire_rate_sec"] = float(obj.fire_rate_in_seconds)
         return kwargs
 
     @classmethod
@@ -286,7 +286,7 @@ class OnPeriodicRateTrigger(BaseTrigger):
 
     def _to_v1_1_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
         kwargs = super()._to_v1_1_kwargs(policy)
-        kwargs["fire_rate_in_seconds"] = Decimal(self.fire_rate_sec)
+        kwargs["fire_rate_in_seconds"] = Decimal(str(self.fire_rate_sec))
         return kwargs
 
     def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:

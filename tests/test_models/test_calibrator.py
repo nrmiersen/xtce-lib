@@ -1,706 +1,1117 @@
-"""Test calibrator models."""
+"""Tests for the `xtce_lib.xtce.calibrator` module."""
 
-from __future__ import annotations
+import logging
 
 import pytest
+from _versioned_model_tests import VersionedModelTestMixin
+from constants import VERSION_MODULES, XtceTestVersions
 from pydantic import ValidationError
 
-from xtce_lib import (
-    DowngradePolicy,
-    XtceDowngradeError,
-    XtcePath,
-    XtceVersion,
-    xtce,
-)
-from xtce_lib.generated import xtce_1_1, xtce_1_2, xtce_1_3
-
-SUPPORTED_MATH_OPERATION_VERSIONS = [
-    XtceVersion.V1_1,
-    XtceVersion.V1_2,
-    XtceVersion.V1_3,
-]
-SUPPORTED_BASE_CALIBRATOR_VERSIONS = [XtceVersion.V1_2, XtceVersion.V1_3]
-SUPPORTED_CALIBRATOR_VERSIONS = [XtceVersion.V1_1, XtceVersion.V1_2, XtceVersion.V1_3]
+from xtce_lib import DowngradePolicy, XtceDowngradeError, XtcePath, XtceVersion, xtce
+from xtce_lib.generated import xtce_1_1, xtce_1_2
 
 
-def _make_ancillary_data() -> xtce.AncillaryData:
-    """Build a reusable ancillary data element for calibrator tests."""
+def _polynomial() -> xtce.PolynomialCalibrator:
+    """Build a polynomial with distinct terms."""
+    return xtce.PolynomialCalibrator(
+        terms=[
+            xtce.Term(coefficient=-2.5, exponent=0),
+            xtce.Term(coefficient=3.25, exponent=2),
+        ]
+    )
+
+
+def _raw_polynomial(version: XtceVersion) -> object:
+    """Build the corresponding versioned polynomial."""
+    module = VERSION_MODULES[version]
+    polynomial_type = (
+        module.PolynomialType
+        if version is XtceVersion.V1_1
+        else module.PolynomialCalibratorType
+    )
+    term_type = (
+        module.PolynomialType.Term if version is XtceVersion.V1_1 else module.TermType
+    )
+    return polynomial_type(
+        term=[
+            term_type(coefficient=-2.5, exponent=0),
+            term_type(coefficient=3.25, exponent=2),
+        ]
+    )
+
+
+def _spline() -> xtce.SplineCalibrator:
+    """Build a spline with distinct points and non-default options."""
+    return xtce.SplineCalibrator(
+        spline_points=[
+            xtce.SplinePoint(raw=-1.5, calibrated=2.5, order=0),
+            xtce.SplinePoint(raw=4.0, calibrated=9.0, order=3),
+        ],
+        order=2,
+        extrapolate=True,
+    )
+
+
+def _raw_spline(version: XtceVersion) -> object:
+    """Build the corresponding versioned spline."""
+    module = VERSION_MODULES[version]
+    spline_type = (
+        module.CalibratorType.SplineCalibrator
+        if version is XtceVersion.V1_1
+        else module.SplineCalibratorType
+    )
+    return spline_type(
+        spline_point=[
+            module.SplinePointType(raw=-1.5, calibrated=2.5, order=0),
+            module.SplinePointType(raw=4.0, calibrated=9.0, order=3),
+        ],
+        order=2,
+        extrapolate=True,
+    )
+
+
+def _ancillary_data() -> xtce.AncillaryData:
+    """Build ancillary data with non-default fields."""
     return xtce.AncillaryData(
-        name="ContainerSize",
-        value="123 bytes",
-        mime_type="text/plain",
-        href="http://example.com/data",
+        name="Source", value="Lab", mime_type="text/plain", href="https://example.com"
     )
 
 
-def _make_comparison(ref: str = "/TestSystem/ParameterA") -> xtce.Comparison:
-    """Build a reusable comparison for context match tests."""
-    return xtce.Comparison(
-        ref=XtcePath(ref),
-        instance=0,
-        use_calibrated_value=True,
-        comparison_operator=xtce.ComparisonOperator.EQ,
-        value=1,
-    )
-
-
-def _make_context_match() -> xtce.ContextMatch:
-    """Build a reusable context match for context calibrator tests."""
-    return xtce.ContextMatch(criteria=_make_comparison())
-
-
-def _make_rpn_operation() -> list[
-    xtce.ValueOperand
-    | xtce.ThisParameterOperand
-    | xtce.MathOperator
-    | xtce.ParameterInstanceRef
-]:
-    """Build a valid RPN operation sequence exercising every operand kind."""
+def _warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
+    """Return downgrade warnings from the shared model logger."""
     return [
-        xtce.ValueOperand(value=1.0),
-        xtce.ValueOperand(value=2.0),
-        xtce.MathOperator.ADD,
-        xtce.ThisParameterOperand(),
-        xtce.MathOperator.MULTIPLY,
-        xtce.ParameterInstanceRef(
-            ref=XtcePath("/TestSystem/ParameterA"),
-            instance=0,
-            use_calibrated_value=True,
-        ),
-        xtce.MathOperator.SUBTRACT,
+        record.getMessage()
+        for record in caplog.records
+        if record.name == "xtce_lib.xtce._base" and record.levelno == logging.WARNING
     ]
 
 
 class TestValueOperand:
-    """Test ValueOperand model."""
+    """Test `xtce.ValueOperand`."""
 
-    def test_accepts_float_value(self) -> None:
-        """A plain float should be accepted as-is."""
-        model = xtce.ValueOperand(value=3.14)
+    @pytest.mark.parametrize("value", [3.25, "-2", "1e9", "0"])
+    def test_accepts_numeric_values(self, value: float | str) -> None:
+        """Preserve numeric values and numeric string literals."""
+        assert xtce.ValueOperand(value=value).value == value
 
-        assert model.value == 3.14
-
-    @pytest.mark.parametrize("value", ["1e9", "3.14", "-2", "10"])
-    def test_accepts_numeric_string_value(self, value: str) -> None:
-        """Numeric strings, including scientific notation, should be accepted."""
-        model = xtce.ValueOperand(value=value)
-
-        assert model.value == value
-
-    def test_rejects_non_numeric_string_value(self) -> None:
-        """Non-numeric strings should raise a validation error."""
-        with pytest.raises(ValidationError):
+    def test_rejects_non_numeric_string(self) -> None:
+        """Reject a string that cannot represent a number."""
+        with pytest.raises(ValidationError) as error:
             xtce.ValueOperand(value="not-a-number")
 
+        assert error.value.errors()[0]["loc"] == ("value",)
 
-class TestThisParameterOperand:
-    """Test ThisParameterOperand model."""
+    def test_requires_value(self) -> None:
+        """Require a constant value."""
+        with pytest.raises(ValidationError) as error:
+            xtce.ValueOperand()  # type: ignore[reportCallIssue]
 
-    def test_constructs_with_no_fields(self) -> None:
-        """ThisParameterOperand should construct without any fields."""
-        model = xtce.ThisParameterOperand()
-
-        assert isinstance(model, xtce.ThisParameterOperand)
+        assert error.value.errors()[0]["loc"] == ("value",)
 
 
-class TestMathOperationCalibrator:
-    """Test MathOperationCalibrator model."""
+class TestMathOperationCalibrator(
+    VersionedModelTestMixin[xtce.MathOperationCalibrator]
+):
+    """Test `xtce.MathOperationCalibrator`."""
 
-    def test_accepts_empty_operation(self) -> None:
-        """An empty operation sequence should be valid."""
-        model = xtce.MathOperationCalibrator()
-
-        assert model.operation == []
-
-    def test_accepts_valid_rpn_sequence(self) -> None:
-        """A well-formed RPN sequence should be accepted."""
-        model = xtce.MathOperationCalibrator(operation=_make_rpn_operation())
-
-        assert len(model.operation) == 7
-
-    def test_rejects_stack_underflow(self) -> None:
-        """An operator without enough operands should raise a validation error."""
-        with pytest.raises(ValidationError) as exc_info:
-            xtce.MathOperationCalibrator(
-                operation=[xtce.ValueOperand(value=1.0), xtce.MathOperator.ADD]
-            )
-
-        assert "RPN stack underflow" in str(exc_info.value)
-
-    def test_rejects_leftover_stack_depth(self) -> None:
-        """A sequence that doesn't reduce to a single value should be rejected."""
-        with pytest.raises(ValidationError) as exc_info:
-            xtce.MathOperationCalibrator(
-                operation=[xtce.ValueOperand(value=1.0), xtce.ValueOperand(value=2.0)]
-            )
-
-        assert "invalid RPN sequence" in str(exc_info.value)
-
-    def test_round_trip_operands_only_v1_1(self) -> None:
-        """Round-trip a basic operand sequence through XTCE 1.1.
-
-        XTCE 1.1 stores ValueOperand as a native float, so a float-valued operand
-        round-trips exactly.
-
-        """
-        original = xtce.MathOperationCalibrator(operation=_make_rpn_operation())
-
-        round_tripped = xtce.MathOperationCalibrator.from_xsdata(
-            original.to_xsdata(XtceVersion.V1_1), XtceVersion.V1_1
+    def _make_model(self) -> xtce.MathOperationCalibrator:
+        """Build an operation with a parameter reference."""
+        return xtce.MathOperationCalibrator(
+            operation=[xtce.ParameterInstanceRef(ref=XtcePath("/System/Reading"))]
         )
 
-        assert round_tripped == original
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the corresponding raw operation."""
+        module = VERSION_MODULES[version]
+        raw_type = (
+            module.MathOperationType
+            if version is XtceVersion.V1_1
+            else module.MathOperationCalibratorType
+        )
+        return raw_type(
+            choice=[module.ParameterInstanceRefType(parameter_ref="/System/Reading")]
+        )
 
-    @pytest.mark.parametrize("version", SUPPORTED_BASE_CALIBRATOR_VERSIONS)
-    def test_round_trip_operands_only_v1_2_and_v1_3(self, version: XtceVersion) -> None:
-        """Round-trip a basic operand sequence through XTCE 1.2 and 1.3.
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_from_xsdata(self, version: XtceVersion) -> None:
+        """Import a reference operand from each version."""
+        self._assert_from_xsdata(version)
 
-        XTCE 1.2+ stores ValueOperand as a string, so a string-valued operand is used
-        here to round-trip exactly.
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_to_xsdata(self, version: XtceVersion) -> None:
+        """Export a reference operand to each version."""
+        self._assert_to_xsdata(version)
 
-        """
-        original = xtce.MathOperationCalibrator(
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_round_trip(self, version: XtceVersion) -> None:
+        """Preserve a reference operation through each version."""
+        model = self._make_model()
+        assert (
+            xtce.MathOperationCalibrator.from_xsdata(model.to_xsdata(version), version)
+            == model
+        )
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_empty_operation(self, version: XtceVersion) -> None:
+        """Preserve an empty operation."""
+        model = xtce.MathOperationCalibrator()
+        assert model.operation == []
+        assert (
+            xtce.MathOperationCalibrator.from_xsdata(model.to_xsdata(version), version)
+            == model
+        )
+
+    @pytest.mark.parametrize(
+        ("operation", "message"),
+        [
+            ([xtce.MathOperator.ADD], "stack underflow"),
+            ([xtce.ValueOperand(value=1), xtce.MathOperator.ADD], "stack underflow"),
+            (
+                [xtce.ValueOperand(value=1), xtce.ValueOperand(value=2)],
+                "final stack depth",
+            ),
+            ([xtce.ValueOperand(value=1), xtce.MathOperator.DROP], "final stack depth"),
+        ],
+    )
+    def test_rejects_invalid_rpn(
+        self,
+        operation: list[
+            xtce.ValueOperand
+            | xtce.ThisParameterOperand
+            | xtce.MathOperator
+            | xtce.ParameterInstanceRef
+        ],
+        message: str,
+    ) -> None:
+        """Reject stack underflow and expressions with the wrong final depth."""
+        with pytest.raises(ValidationError, match=message):
+            xtce.MathOperationCalibrator(operation=operation)
+
+    def test_accepts_stack_manipulation(self) -> None:
+        """Accept a valid operation that duplicates and combines a value."""
+        operation: list[
+            xtce.ValueOperand
+            | xtce.ThisParameterOperand
+            | xtce.MathOperator
+            | xtce.ParameterInstanceRef
+        ] = [
+            xtce.ValueOperand(value=3),
+            xtce.MathOperator.DUP,
+            xtce.MathOperator.ADD,
+        ]
+        assert xtce.MathOperationCalibrator(operation=operation).operation == operation
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_numeric_literal_and_operator_conversion(
+        self, version: XtceVersion
+    ) -> None:
+        """Map numeric operands and operators using each version's representation."""
+        module = VERSION_MODULES[version]
+        if version is XtceVersion.V1_1:
+            model = xtce.MathOperationCalibrator(
+                operation=[
+                    xtce.ValueOperand(value=1e9),
+                    xtce.ValueOperand(value=2.5),
+                    xtce.MathOperator.SUBTRACT,
+                ]
+            )
+            raw = module.MathOperationType(
+                choice=[1e9, 2.5, module.MathOperatorsType("-")]
+            )
+        else:
+            model = xtce.MathOperationCalibrator(
+                operation=[
+                    xtce.ValueOperand(value="1e9"),
+                    xtce.ValueOperand(value="-2.5"),
+                    xtce.MathOperator.SUBTRACT,
+                ]
+            )
+            raw_type = module.MathOperationCalibratorType
+            raw = raw_type(
+                choice=[
+                    raw_type.ValueOperand(value="1e9"),
+                    raw_type.ValueOperand(value="-2.5"),
+                    module.MathOperatorsType("-"),
+                ]
+            )
+        assert model.to_xsdata(version) == raw
+        assert xtce.MathOperationCalibrator.from_xsdata(raw, version) == model
+
+    def test_v1_1_converts_numeric_string_to_float(self) -> None:
+        """Convert a numeric string operand to a float for XTCE 1.1."""
+        model = xtce.MathOperationCalibrator(operation=[xtce.ValueOperand(value="1e9")])
+        assert model.to_xsdata(XtceVersion.V1_1) == xtce_1_1.MathOperationType(
+            choice=[1e9]
+        )
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_this_parameter_operand(self, version: XtceVersion) -> None:
+        """Convert a reference to the current parameter."""
+        model = xtce.MathOperationCalibrator(operation=[xtce.ThisParameterOperand()])
+        if version is XtceVersion.V1_1:
+            raw = xtce_1_1.MathOperationType(choice=[object()])
+            exported = model.to_xsdata(version)
+            assert len(exported.choice) == 1
+            assert type(exported.choice[0]) is object
+        else:
+            raw_type = VERSION_MODULES[version].MathOperationCalibratorType
+            raw = raw_type(choice=[raw_type.ThisParameterOperand()])
+            assert model.to_xsdata(version) == raw
+        assert xtce.MathOperationCalibrator.from_xsdata(raw, version) == model
+
+    def test_v1_1_import_preserves_reference_instance_settings(self) -> None:
+        """Preserve non-default reference settings when importing XTCE 1.1."""
+        raw = xtce_1_1.MathOperationType(
+            choice=[
+                xtce_1_1.ParameterInstanceRefType(
+                    parameter_ref="/System/Reading",
+                    instance=2,
+                    use_calibrated_value=False,
+                )
+            ]
+        )
+        model = xtce.MathOperationCalibrator.from_xsdata(raw, XtceVersion.V1_1)
+        assert model.operation == [
+            xtce.ParameterInstanceRef(
+                ref=XtcePath("/System/Reading"), instance=2, use_calibrated_value=False
+            )
+        ]
+
+    def test_v1_1_exports_reference_instance_settings(self) -> None:
+        """Preserve non-default reference settings when exporting XTCE 1.1."""
+        model = xtce.MathOperationCalibrator(
             operation=[
-                xtce.ValueOperand(value="1"),
-                xtce.ValueOperand(value="2"),
-                xtce.MathOperator.ADD,
-                xtce.ThisParameterOperand(),
-                xtce.MathOperator.MULTIPLY,
                 xtce.ParameterInstanceRef(
-                    ref=XtcePath("/TestSystem/ParameterA"),
-                    instance=0,
-                    use_calibrated_value=True,
+                    ref=XtcePath("/System/Reading"),
+                    instance=2,
+                    use_calibrated_value=False,
+                )
+            ]
+        )
+        raw = xtce_1_1.MathOperationType(
+            choice=[
+                xtce_1_1.ParameterInstanceRefType(
+                    parameter_ref="/System/Reading",
+                    instance=2,
+                    use_calibrated_value=False,
+                )
+            ]
+        )
+        assert model.to_xsdata(XtceVersion.V1_1) == raw
+        assert (
+            xtce.MathOperationCalibrator.from_xsdata(
+                model.to_xsdata(XtceVersion.V1_1), XtceVersion.V1_1
+            )
+            == model
+        )
+
+    @pytest.mark.parametrize("version", XtceTestVersions.POST_V1_1)
+    def test_reference_instance_settings(self, version: XtceVersion) -> None:
+        """Preserve non-default reference settings in XTCE 1.2 and later."""
+        model = xtce.MathOperationCalibrator(
+            operation=[
+                xtce.ParameterInstanceRef(
+                    ref=XtcePath("/System/Reading"),
+                    instance=2,
+                    use_calibrated_value=False,
+                )
+            ]
+        )
+        module = VERSION_MODULES[version]
+        raw = module.MathOperationCalibratorType(
+            choice=[
+                module.ParameterInstanceRefType(
+                    parameter_ref="/System/Reading",
+                    instance=2,
+                    use_calibrated_value=False,
+                )
+            ]
+        )
+        assert model.to_xsdata(version) == raw
+        assert xtce.MathOperationCalibrator.from_xsdata(raw, version) == model
+
+
+class TestArgumentMathOperation(VersionedModelTestMixin[xtce.ArgumentMathOperation]):
+    """Test `xtce.ArgumentMathOperation`."""
+
+    def _make_model(self) -> xtce.ArgumentMathOperation:
+        """Build an expression containing every supported operand kind."""
+        return xtce.ArgumentMathOperation(
+            operation=[
+                xtce.ValueOperand(value="1e2"),
+                xtce.ThisParameterOperand(),
+                xtce.MathOperator.ADD,
+                xtce.ParameterInstanceRef(
+                    ref=XtcePath("/System/Reading"),
+                    instance=2,
+                    use_calibrated_value=False,
                 ),
+                xtce.MathOperator.MULTIPLY,
+                xtce.ArgumentInstanceRef(ref="Argument", use_calibrated_value=False),
                 xtce.MathOperator.SUBTRACT,
             ]
         )
 
-        round_tripped = xtce.MathOperationCalibrator.from_xsdata(
-            original.to_xsdata(version), version
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the XTCE 1.3 representation of the expression."""
+        module = VERSION_MODULES[version]
+        raw_type = module.ArgumentMathOperationType
+        return raw_type(
+            choice=[
+                raw_type.ValueOperand(value="1e2"),
+                raw_type.ThisParameterOperand(),
+                module.MathOperatorsType("+"),
+                module.ParameterInstanceRefType(
+                    parameter_ref="/System/Reading",
+                    instance=2,
+                    use_calibrated_value=False,
+                ),
+                module.MathOperatorsType("*"),
+                module.ArgumentInstanceRefType(
+                    argument_ref="Argument", use_calibrated_value=False
+                ),
+                module.MathOperatorsType("-"),
+            ]
         )
 
-        assert round_tripped == original
+    def test_from_xsdata(self) -> None:
+        """Import every operand kind from XTCE 1.3."""
+        self._assert_from_xsdata(XtceVersion.V1_3)
 
-    @pytest.mark.parametrize("version", SUPPORTED_BASE_CALIBRATOR_VERSIONS)
-    def test_round_trip_with_name_and_ancillary_data(
-        self, version: XtceVersion
+    def test_to_xsdata(self) -> None:
+        """Export every operand kind to XTCE 1.3."""
+        self._assert_to_xsdata(XtceVersion.V1_3)
+
+    def test_round_trip(self) -> None:
+        """Preserve the complete XTCE 1.3 expression."""
+        model = self._make_model()
+        assert (
+            xtce.ArgumentMathOperation.from_xsdata(
+                model.to_xsdata(XtceVersion.V1_3), XtceVersion.V1_3
+            )
+            == model
+        )
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_single_value_conversion(self, version: XtceVersion) -> None:
+        """Import and export a single value with the version-specific representation."""
+        module = VERSION_MODULES[version]
+        if version is XtceVersion.V1_1:
+            model = xtce.ArgumentMathOperation(operation=[xtce.ValueOperand(value=3.5)])
+            raw = module.MathOperationType(choice=[3.5])
+        else:
+            model = xtce.ArgumentMathOperation(
+                operation=[xtce.ValueOperand(value="3.5")]
+            )
+            raw_type = (
+                module.MathOperationType
+                if version is XtceVersion.V1_2
+                else module.ArgumentMathOperationType
+            )
+            value_type = (
+                module.MathOperationCalibratorType.ValueOperand
+                if version is XtceVersion.V1_2
+                else module.ArgumentMathOperationType.ValueOperand
+            )
+            raw = raw_type(choice=[value_type(value="3.5")])
+        assert model.to_xsdata(version) == raw
+        assert xtce.ArgumentMathOperation.from_xsdata(raw, version) == model
+
+    def test_v1_1_imports_reference_settings(self) -> None:
+        """Import non-default parameter reference settings from XTCE 1.1."""
+        raw = xtce_1_1.MathOperationType(
+            choice=[
+                xtce_1_1.ParameterInstanceRefType(
+                    parameter_ref="/System/Reading",
+                    instance=2,
+                    use_calibrated_value=False,
+                )
+            ]
+        )
+        assert xtce.ArgumentMathOperation.from_xsdata(
+            raw, XtceVersion.V1_1
+        ) == xtce.ArgumentMathOperation(
+            operation=[
+                xtce.ParameterInstanceRef(
+                    ref=XtcePath("/System/Reading"),
+                    instance=2,
+                    use_calibrated_value=False,
+                )
+            ]
+        )
+
+    def test_v1_2_expression_conversion(self) -> None:
+        """Import and export an XTCE 1.2 expression with multiple operand kinds."""
+        model = xtce.ArgumentMathOperation(
+            operation=[
+                xtce.ValueOperand(value="2.5"),
+                xtce.ThisParameterOperand(),
+                xtce.MathOperator.ADD,
+                xtce.ParameterInstanceRef(
+                    ref=XtcePath("/System/Reading"),
+                    instance=2,
+                    use_calibrated_value=False,
+                ),
+                xtce.MathOperator.MULTIPLY,
+            ]
+        )
+        operand = xtce_1_2.MathOperationCalibratorType
+        raw = xtce_1_2.MathOperationType(
+            choice=[
+                operand.ValueOperand(value="2.5"),
+                operand.ThisParameterOperand(),
+                xtce_1_2.MathOperatorsType("+"),
+                xtce_1_2.ParameterInstanceRefType(
+                    parameter_ref="/System/Reading",
+                    instance=2,
+                    use_calibrated_value=False,
+                ),
+                xtce_1_2.MathOperatorsType("*"),
+            ]
+        )
+        assert model.to_xsdata(XtceVersion.V1_2) == raw
+        assert xtce.ArgumentMathOperation.from_xsdata(raw, XtceVersion.V1_2) == model
+
+    @pytest.mark.parametrize("message", ["stack underflow", "final stack depth"])
+    def test_rejects_invalid_rpn(self, message: str) -> None:
+        """Reject underflow and unmatched operands."""
+        operation: list[
+            xtce.ValueOperand
+            | xtce.ThisParameterOperand
+            | xtce.MathOperator
+            | xtce.ParameterInstanceRef
+            | xtce.ArgumentInstanceRef
+        ] = (
+            [xtce.ValueOperand(value=1), xtce.MathOperator.ADD]
+            if message == "stack underflow"
+            else [xtce.ValueOperand(value=1), xtce.ValueOperand(value=2)]
+        )
+        with pytest.raises(ValidationError, match=message):
+            xtce.ArgumentMathOperation(operation=operation)
+
+    @pytest.mark.parametrize(
+        "version", XtceTestVersions.PRE_V1_2 + XtceTestVersions.V1_2
+    )
+    @pytest.mark.parametrize("policy", list(DowngradePolicy))
+    def test_older_versions_reject_argument_reference(
+        self,
+        version: XtceVersion,
+        policy: DowngradePolicy,
+        caplog: pytest.LogCaptureFixture,
     ) -> None:
-        """Round-trip name, short_description and ancillary_data on 1.2+."""
-        original = xtce.MathOperationCalibrator(
-            name="MyCalibrator",
-            short_description="A description",
-            ancillary_data=[_make_ancillary_data()],
-            operation=[xtce.ValueOperand(value="1")],
+        """Reject argument references where no conversion is available."""
+        model = xtce.ArgumentMathOperation(
+            operation=[xtce.ArgumentInstanceRef(ref="Argument")]
         )
-
-        round_tripped = xtce.MathOperationCalibrator.from_xsdata(
-            original.to_xsdata(version), version
+        expected_error = (
+            XtceDowngradeError if policy is DowngradePolicy.STRICT else TypeError
         )
+        with caplog.at_level(logging.WARNING, logger="xtce_lib.xtce._base"):
+            with pytest.raises(expected_error, match=r"operation\[0\]"):
+                model.to_xsdata(version, policy)
+        warnings = _warnings(caplog)
+        assert len(warnings) == (1 if policy is DowngradePolicy.WARN else 0)
+        if warnings:
+            assert "operation[0]" in warnings[0]
 
-        assert round_tripped == original
-
-    def test_to_v1_1_strict_rejects_name(self) -> None:
-        """Exporting a name to XTCE 1.1 should raise in strict mode."""
-        model = xtce.MathOperationCalibrator(
-            name="MyCalibrator", operation=[xtce.ValueOperand(value=1.0)]
+    def test_v1_1_exports_reference_settings(self) -> None:
+        """Export parameter reference settings as an XTCE 1.1 reference."""
+        model = xtce.ArgumentMathOperation(
+            operation=[
+                xtce.ParameterInstanceRef(
+                    ref=XtcePath("/System/Reading"),
+                    instance=2,
+                    use_calibrated_value=False,
+                )
+            ]
         )
-
-        with pytest.raises(XtceDowngradeError):
-            model.to_xsdata(XtceVersion.V1_1, DowngradePolicy.STRICT)
-
-    def test_to_v1_1_ignore_drops_name(self) -> None:
-        """Exporting a name to XTCE 1.1 should succeed under IGNORE policy."""
-        model = xtce.MathOperationCalibrator(
-            name="MyCalibrator", operation=[xtce.ValueOperand(value=1.0)]
+        raw = xtce_1_1.MathOperationType(
+            choice=[
+                xtce_1_1.ParameterInstanceRefType(
+                    parameter_ref="/System/Reading",
+                    instance=2,
+                    use_calibrated_value=False,
+                )
+            ]
         )
+        assert model.to_xsdata(XtceVersion.V1_1) == raw
 
-        xsdata_obj = model.to_xsdata(XtceVersion.V1_1, DowngradePolicy.IGNORE)
-
-        assert isinstance(xsdata_obj, xtce_1_1.MathOperationType)
-
-    def test_to_v1_2_preserves_numeric_string_value_operand(self) -> None:
-        """Numeric string value operands should be preserved verbatim in 1.2."""
-        model = xtce.MathOperationCalibrator(operation=[xtce.ValueOperand(value="1e9")])
-
-        xsdata_obj = model._to_v1_2()
-
-        assert isinstance(
-            xsdata_obj.choice[0], xtce_1_2.MathOperationCalibratorType.ValueOperand
-        )
-        assert xsdata_obj.choice[0].value == "1e9"
-
-    def test_to_v1_3_preserves_numeric_string_value_operand(self) -> None:
-        """Numeric string value operands should be preserved verbatim in 1.3."""
-        model = xtce.MathOperationCalibrator(operation=[xtce.ValueOperand(value="1e9")])
-
-        xsdata_obj = model._to_v1_3()
-
-        assert isinstance(
-            xsdata_obj.choice[0], xtce_1_3.MathOperationCalibratorType.ValueOperand
-        )
-        assert xsdata_obj.choice[0].value == "1e9"
-
-    def test_to_v1_1_converts_numeric_string_value_operand_to_float(self) -> None:
-        """Numeric string value operands should be converted to float for 1.1."""
-        model = xtce.MathOperationCalibrator(operation=[xtce.ValueOperand(value="1e9")])
-
-        xsdata_obj = model._to_v1_1()
-
-        assert xsdata_obj.choice[0] == 1e9
-        assert isinstance(xsdata_obj.choice[0], float)
-
-    def test_from_v1_2_keeps_numeric_string_literal(self) -> None:
-        """Importing from 1.2 should preserve the raw numeric string."""
-        raw_obj = xtce_1_2.MathOperationCalibratorType(
-            choice=[xtce_1_2.MathOperationCalibratorType.ValueOperand(value="1e9")]
-        )
-
-        model = xtce.MathOperationCalibrator._from_v1_2(raw_obj)
-
-        assert model.operation[0] == xtce.ValueOperand(value="1e9")
-
-    def test_from_v1_1_keeps_float_operand(self) -> None:
-        """Importing from 1.1 should produce a float-valued ValueOperand."""
-        raw_obj = xtce_1_1.MathOperationType(choice=[1e9])
-
-        model = xtce.MathOperationCalibrator._from_v1_1(raw_obj)
-
-        assert model.operation[0] == xtce.ValueOperand(value=1e9)
-
-
-class TestArgumentMathOperation:
-    """Test ArgumentMathOperation model."""
-
-    def test_accepts_valid_rpn_sequence_with_argument_ref(self) -> None:
-        """A valid RPN sequence including an ArgumentInstanceRef should be accepted."""
+    def test_v1_1_exports_operator(self) -> None:
+        """Export an operator using the XTCE 1.1 schema enum."""
         model = xtce.ArgumentMathOperation(
             operation=[
                 xtce.ValueOperand(value=1.0),
-                xtce.ArgumentInstanceRef(ref="ArgumentA"),
+                xtce.ValueOperand(value=2.0),
                 xtce.MathOperator.ADD,
             ]
         )
+        raw = xtce_1_1.MathOperationType(
+            choice=[1.0, 2.0, xtce_1_1.MathOperatorsType("+")]
+        )
+        exported = model.to_xsdata(XtceVersion.V1_1)
+        assert exported == raw
+        assert type(exported.choice[2]) is xtce_1_1.MathOperatorsType
 
-        assert len(model.operation) == 3
-
-    def test_rejects_stack_underflow(self) -> None:
-        """An operator without enough operands should raise a validation error."""
-        with pytest.raises(ValidationError) as exc_info:
-            xtce.ArgumentMathOperation(
-                operation=[xtce.ValueOperand(value=1.0), xtce.MathOperator.ADD]
-            )
-
-        assert "RPN stack underflow" in str(exc_info.value)
-
-    def test_round_trip_v1_3(self) -> None:
-        """Round-trip an operation with all operand kinds through XTCE 1.3.
-
-        XTCE 1.3 stores ValueOperand as a string, so string-valued operands are used
-        here to round-trip exactly.
-
-        """
-        original = xtce.ArgumentMathOperation(
+    def test_v1_1_expression_round_trip(self) -> None:
+        """Preserve reference settings and operators through XTCE 1.1."""
+        model = xtce.ArgumentMathOperation(
             operation=[
-                xtce.ValueOperand(value="1"),
-                xtce.ValueOperand(value="2"),
-                xtce.MathOperator.ADD,
-                xtce.ThisParameterOperand(),
-                xtce.MathOperator.MULTIPLY,
                 xtce.ParameterInstanceRef(
-                    ref=XtcePath("/TestSystem/ParameterA"),
-                    instance=0,
-                    use_calibrated_value=True,
+                    ref=XtcePath("/System/Reading"),
+                    instance=2,
+                    use_calibrated_value=False,
                 ),
-                xtce.MathOperator.SUBTRACT,
-                xtce.ArgumentInstanceRef(ref="ArgumentA", use_calibrated_value=False),
+                xtce.ValueOperand(value=2.0),
+                xtce.MathOperator.ADD,
+            ]
+        )
+        raw = model.to_xsdata(XtceVersion.V1_1)
+        assert xtce.ArgumentMathOperation.from_xsdata(raw, XtceVersion.V1_1) == model
+
+    def test_v1_1_imports_operator(self) -> None:
+        """Import an XTCE 1.1 operator in an expression."""
+        raw = xtce_1_1.MathOperationType(
+            choice=[1.0, 2.0, xtce_1_1.MathOperatorsType("+")]
+        )
+        assert xtce.ArgumentMathOperation.from_xsdata(
+            raw, XtceVersion.V1_1
+        ) == xtce.ArgumentMathOperation(
+            operation=[
+                xtce.ValueOperand(value=1.0),
+                xtce.ValueOperand(value=2.0),
                 xtce.MathOperator.ADD,
             ]
         )
 
-        round_tripped = xtce.ArgumentMathOperation.from_xsdata(
-            original.to_xsdata(XtceVersion.V1_3), XtceVersion.V1_3
+
+class TestSplinePoint(VersionedModelTestMixin[xtce.SplinePoint]):
+    """Test `xtce.SplinePoint`."""
+
+    def _make_model(self) -> xtce.SplinePoint:
+        """Build a spline point with non-default order."""
+        return xtce.SplinePoint(raw=-1.5, calibrated=2.5, order=0)
+
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the corresponding raw point."""
+        return VERSION_MODULES[version].SplinePointType(
+            raw=-1.5, calibrated=2.5, order=0
         )
 
-        assert round_tripped == original
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_from_xsdata(self, version: XtceVersion) -> None:
+        """Import the point from each version."""
+        self._assert_from_xsdata(version)
 
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_to_xsdata(self, version: XtceVersion) -> None:
+        """Export the point to each version."""
+        self._assert_to_xsdata(version)
 
-class TestSplinePoint:
-    """Test SplinePoint model."""
-
-    def test_accepts_fields(self) -> None:
-        """SplinePoint should accept order, raw and calibrated values."""
-        model = xtce.SplinePoint(order=2, raw=1.0, calibrated=2.0)
-
-        assert model.order == 2
-        assert model.raw == 1.0
-        assert model.calibrated == 2.0
-
-    def test_defaults_order_to_one(self) -> None:
-        """The order field should default to 1."""
-        model = xtce.SplinePoint(raw=1.0, calibrated=2.0)
-
-        assert model.order == 1
-
-    @pytest.mark.parametrize("version", SUPPORTED_CALIBRATOR_VERSIONS)
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
     def test_round_trip(self, version: XtceVersion) -> None:
-        """Round-trip a spline point through each supported version."""
-        original = xtce.SplinePoint(order=0, raw=1.5, calibrated=2.5)
+        """Preserve the point through each version."""
+        model = self._make_model()
+        assert xtce.SplinePoint.from_xsdata(model.to_xsdata(version), version) == model
 
-        round_tripped = xtce.SplinePoint.from_xsdata(
-            original.to_xsdata(version), version
+    def test_default_order(self) -> None:
+        """Default interpolation to first order."""
+        assert xtce.SplinePoint(raw=1, calibrated=2).order == 1
+
+    def test_rejects_negative_order(self) -> None:
+        """Reject an interpolation order below zero."""
+        with pytest.raises(ValidationError) as error:
+            xtce.SplinePoint(raw=1, calibrated=2, order=-1)
+        assert error.value.errors()[0]["loc"] == ("order",)
+
+    def test_requires_coordinates(self) -> None:
+        """Require both raw and calibrated coordinates."""
+        with pytest.raises(ValidationError) as error:
+            xtce.SplinePoint()  # type: ignore[reportCallIssue]
+        assert {item["loc"] for item in error.value.errors()} == {
+            ("raw",),
+            ("calibrated",),
+        }
+
+
+class TestSplineCalibrator(VersionedModelTestMixin[xtce.SplineCalibrator]):
+    """Test `xtce.SplineCalibrator`."""
+
+    def _make_model(self) -> xtce.SplineCalibrator:
+        """Build a representative spline."""
+        return _spline()
+
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the corresponding raw spline."""
+        return _raw_spline(version)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_from_xsdata(self, version: XtceVersion) -> None:
+        """Import distinct points and spline options."""
+        self._assert_from_xsdata(version)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_to_xsdata(self, version: XtceVersion) -> None:
+        """Export distinct points and spline options."""
+        self._assert_to_xsdata(version)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_round_trip(self, version: XtceVersion) -> None:
+        """Preserve the spline through each version."""
+        model = self._make_model()
+        assert (
+            xtce.SplineCalibrator.from_xsdata(model.to_xsdata(version), version)
+            == model
         )
 
-        assert round_tripped == original
+    @pytest.mark.parametrize("count", [0, 1])
+    def test_rejects_too_few_points(self, count: int) -> None:
+        """Reject explicitly supplied point lists shorter than two."""
+        points = [xtce.SplinePoint(raw=1, calibrated=2) for _ in range(count)]
+        with pytest.raises(ValidationError) as error:
+            xtce.SplineCalibrator(spline_points=points)
+        assert error.value.errors()[0]["loc"] == ("spline_points",)
 
+    def test_requires_spline_points(self) -> None:
+        """Reject omitted spline points because at least two are required."""
+        with pytest.raises(ValidationError) as error:
+            xtce.SplineCalibrator()  # type: ignore[reportCallIssue]
+        assert error.value.errors()[0]["loc"] == ("spline_points",)
 
-class TestSplineCalibrator:
-    """Test SplineCalibrator model."""
-
-    def test_rejects_fewer_than_two_spline_points(self) -> None:
-        """At least two spline points are required when explicitly provided."""
-        with pytest.raises(ValidationError):
-            xtce.SplineCalibrator(
-                spline_points=[xtce.SplinePoint(raw=1.0, calibrated=2.0)]
-            )
-
-    def test_accepts_two_spline_points(self) -> None:
-        """Two spline points should be accepted."""
+    def test_defaults_and_zero_order(self) -> None:
+        """Default extrapolation and accept the zero-order boundary."""
         model = xtce.SplineCalibrator(
             spline_points=[
-                xtce.SplinePoint(raw=1.0, calibrated=2.0),
-                xtce.SplinePoint(raw=3.0, calibrated=4.0),
-            ]
+                xtce.SplinePoint(raw=0, calibrated=0),
+                xtce.SplinePoint(raw=1, calibrated=1),
+            ],
+            order=0,
         )
+        assert model.order == 0
+        assert model.extrapolate is False
 
-        assert len(model.spline_points) == 2
+    def test_rejects_negative_order(self) -> None:
+        """Reject a global interpolation order below zero."""
+        with pytest.raises(ValidationError) as error:
+            xtce.SplineCalibrator(spline_points=_spline().spline_points, order=-1)
+        assert error.value.errors()[0]["loc"] == ("order",)
 
-    @pytest.mark.parametrize("version", SUPPORTED_CALIBRATOR_VERSIONS)
+
+class TestTerm(VersionedModelTestMixin[xtce.Term]):
+    """Test `xtce.Term`."""
+
+    def _make_model(self) -> xtce.Term:
+        """Build a non-default polynomial term."""
+        return xtce.Term(coefficient=-2.5, exponent=3)
+
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the corresponding raw term."""
+        module = VERSION_MODULES[version]
+        raw_type = (
+            module.PolynomialType.Term
+            if version is XtceVersion.V1_1
+            else module.TermType
+        )
+        return raw_type(coefficient=-2.5, exponent=3)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_from_xsdata(self, version: XtceVersion) -> None:
+        """Import the term from each version."""
+        self._assert_from_xsdata(version)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_to_xsdata(self, version: XtceVersion) -> None:
+        """Export the term to each version."""
+        self._assert_to_xsdata(version)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
     def test_round_trip(self, version: XtceVersion) -> None:
-        """Round-trip a spline calibrator through each supported version."""
-        original = xtce.SplineCalibrator(
-            spline_points=[
-                xtce.SplinePoint(raw=1.0, calibrated=2.0),
-                xtce.SplinePoint(raw=3.0, calibrated=4.0),
-            ],
-            order=2,
-            extrapolate=True,
-        )
+        """Preserve the term through each version."""
+        model = self._make_model()
+        assert xtce.Term.from_xsdata(model.to_xsdata(version), version) == model
 
-        round_tripped = xtce.SplineCalibrator.from_xsdata(
-            original.to_xsdata(version), version
-        )
-
-        assert round_tripped == original
-
-    @pytest.mark.parametrize("version", SUPPORTED_BASE_CALIBRATOR_VERSIONS)
-    def test_round_trip_with_name_and_ancillary_data(
-        self, version: XtceVersion
-    ) -> None:
-        """Round-trip name, short_description and ancillary_data on 1.2+."""
-        original = xtce.SplineCalibrator(
-            name="MySpline",
-            short_description="A description",
-            ancillary_data=[_make_ancillary_data()],
-            spline_points=[
-                xtce.SplinePoint(raw=1.0, calibrated=2.0),
-                xtce.SplinePoint(raw=3.0, calibrated=4.0),
-            ],
-        )
-
-        round_tripped = xtce.SplineCalibrator.from_xsdata(
-            original.to_xsdata(version), version
-        )
-
-        assert round_tripped == original
-
-    def test_to_v1_1_strict_rejects_name(self) -> None:
-        """Exporting a name to XTCE 1.1 should raise in strict mode."""
-        model = xtce.SplineCalibrator(
-            name="MySpline",
-            spline_points=[
-                xtce.SplinePoint(raw=1.0, calibrated=2.0),
-                xtce.SplinePoint(raw=3.0, calibrated=4.0),
-            ],
-        )
-
-        with pytest.raises(XtceDowngradeError):
-            model.to_xsdata(XtceVersion.V1_1, DowngradePolicy.STRICT)
-
-    def test_to_v1_1_ignore_drops_name(self) -> None:
-        """Exporting a name to XTCE 1.1 should succeed under IGNORE policy."""
-        model = xtce.SplineCalibrator(
-            name="MySpline",
-            spline_points=[
-                xtce.SplinePoint(raw=1.0, calibrated=2.0),
-                xtce.SplinePoint(raw=3.0, calibrated=4.0),
-            ],
-        )
-
-        xsdata_obj = model.to_xsdata(XtceVersion.V1_1, DowngradePolicy.IGNORE)
-
-        assert isinstance(xsdata_obj, xtce_1_1.CalibratorType.SplineCalibrator)
+    def test_exponent_boundary(self) -> None:
+        """Accept zero and reject negative exponents."""
+        assert xtce.Term(coefficient=2, exponent=0).exponent == 0
+        with pytest.raises(ValidationError) as error:
+            xtce.Term(coefficient=2, exponent=-1)
+        assert error.value.errors()[0]["loc"] == ("exponent",)
 
 
-class TestTerm:
-    """Test Term model."""
+class TestPolynomialCalibrator(VersionedModelTestMixin[xtce.PolynomialCalibrator]):
+    """Test `xtce.PolynomialCalibrator`."""
 
-    def test_accepts_fields(self) -> None:
-        """Term should accept coefficient and exponent."""
-        model = xtce.Term(coefficient=2.0, exponent=3)
+    def _make_model(self) -> xtce.PolynomialCalibrator:
+        """Build a polynomial with two terms."""
+        return _polynomial()
 
-        assert model.coefficient == 2.0
-        assert model.exponent == 3
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the corresponding raw polynomial."""
+        return _raw_polynomial(version)
 
-    def test_rejects_negative_exponent(self) -> None:
-        """Negative exponents should be rejected."""
-        with pytest.raises(ValidationError):
-            xtce.Term(coefficient=1.0, exponent=-1)
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_from_xsdata(self, version: XtceVersion) -> None:
+        """Import distinct polynomial terms."""
+        self._assert_from_xsdata(version)
 
-    @pytest.mark.parametrize("version", SUPPORTED_CALIBRATOR_VERSIONS)
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_to_xsdata(self, version: XtceVersion) -> None:
+        """Export distinct polynomial terms."""
+        self._assert_to_xsdata(version)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
     def test_round_trip(self, version: XtceVersion) -> None:
-        """Round-trip a term through each supported version."""
-        original = xtce.Term(coefficient=2.5, exponent=2)
+        """Preserve the terms through each version."""
+        model = self._make_model()
+        assert (
+            xtce.PolynomialCalibrator.from_xsdata(model.to_xsdata(version), version)
+            == model
+        )
 
-        round_tripped = xtce.Term.from_xsdata(original.to_xsdata(version), version)
-
-        assert round_tripped == original
-
-
-class TestPolynomialCalibrator:
-    """Test PolynomialCalibrator model."""
-
-    def test_accepts_empty_terms_by_default(self) -> None:
-        """The terms field should default to an empty list."""
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_empty_terms(self, version: XtceVersion) -> None:
+        """Preserve the default empty term list."""
         model = xtce.PolynomialCalibrator()
-
         assert model.terms == []
-
-    @pytest.mark.parametrize("version", SUPPORTED_CALIBRATOR_VERSIONS)
-    def test_round_trip(self, version: XtceVersion) -> None:
-        """Round-trip a polynomial calibrator through each supported version."""
-        original = xtce.PolynomialCalibrator(
-            terms=[
-                xtce.Term(coefficient=1.0, exponent=0),
-                xtce.Term(coefficient=2.0, exponent=1),
-            ]
+        assert (
+            xtce.PolynomialCalibrator.from_xsdata(model.to_xsdata(version), version)
+            == model
         )
 
-        round_tripped = xtce.PolynomialCalibrator.from_xsdata(
-            original.to_xsdata(version), version
+    @pytest.mark.parametrize("version", XtceTestVersions.POST_V1_1)
+    def test_metadata_conversion(self, version: XtceVersion) -> None:
+        """Import and export calibrator metadata in XTCE 1.2 and later."""
+        model = _polynomial().model_copy(
+            update={
+                "name": "Calibration",
+                "short_description": "Sensor calibration",
+                "ancillary_data": [_ancillary_data()],
+            }
         )
-
-        assert round_tripped == original
-
-    @pytest.mark.parametrize("version", SUPPORTED_BASE_CALIBRATOR_VERSIONS)
-    def test_round_trip_with_name_and_ancillary_data(
-        self, version: XtceVersion
-    ) -> None:
-        """Round-trip name, short_description and ancillary_data on 1.2+."""
-        original = xtce.PolynomialCalibrator(
-            name="MyPolynomial",
-            short_description="A description",
-            ancillary_data=[_make_ancillary_data()],
-            terms=[xtce.Term(coefficient=1.0, exponent=0)],
-        )
-
-        round_tripped = xtce.PolynomialCalibrator.from_xsdata(
-            original.to_xsdata(version), version
-        )
-
-        assert round_tripped == original
-
-    def test_to_v1_1_strict_rejects_ancillary_data(self) -> None:
-        """Exporting ancillary_data to XTCE 1.1 should raise in strict mode."""
-        model = xtce.PolynomialCalibrator(
-            ancillary_data=[_make_ancillary_data()],
-            terms=[xtce.Term(coefficient=1.0, exponent=0)],
-        )
-
-        with pytest.raises(XtceDowngradeError):
-            model.to_xsdata(XtceVersion.V1_1, DowngradePolicy.STRICT)
-
-    def test_to_v1_1_ignore_drops_ancillary_data(self) -> None:
-        """Exporting ancillary_data to XTCE 1.1 should succeed under IGNORE policy."""
-        model = xtce.PolynomialCalibrator(
-            ancillary_data=[_make_ancillary_data()],
-            terms=[xtce.Term(coefficient=1.0, exponent=0)],
-        )
-
-        xsdata_obj = model.to_xsdata(XtceVersion.V1_1, DowngradePolicy.IGNORE)
-
-        assert isinstance(xsdata_obj, xtce_1_1.PolynomialType)
-
-
-class TestCalibrator:
-    """Test Calibrator model."""
-
-    @pytest.mark.parametrize(
-        "calibrator_type",
-        [
-            xtce.SplineCalibrator(
-                spline_points=[
-                    xtce.SplinePoint(raw=1.0, calibrated=2.0),
-                    xtce.SplinePoint(raw=3.0, calibrated=4.0),
+        module = VERSION_MODULES[version]
+        raw = module.PolynomialCalibratorType(
+            name="Calibration",
+            short_description="Sensor calibration",
+            ancillary_data_set=module.AncillaryDataSetType(
+                ancillary_data=[
+                    module.AncillaryDataType(
+                        name="Source",
+                        value="Lab",
+                        mime_type="text/plain",
+                        href="https://example.com",
+                    )
                 ]
             ),
-            xtce.PolynomialCalibrator(terms=[xtce.Term(coefficient=1.0, exponent=0)]),
-            xtce.MathOperationCalibrator(operation=[xtce.ThisParameterOperand()]),
+            term=[
+                module.TermType(coefficient=-2.5, exponent=0),
+                module.TermType(coefficient=3.25, exponent=2),
+            ],
+        )
+        assert model.to_xsdata(version) == raw
+        assert xtce.PolynomialCalibrator.from_xsdata(raw, version) == model
+
+    @pytest.mark.parametrize(
+        ("field", "value"),
+        [
+            ("name", "Calibration"),
+            ("short_description", "Sensor calibration"),
+            ("ancillary_data", [_ancillary_data()]),
         ],
-        ids=["spline", "polynomial", "math_operation"],
     )
-    @pytest.mark.parametrize("version", SUPPORTED_CALIBRATOR_VERSIONS)
-    def test_round_trip_for_each_calibrator_type(
+    @pytest.mark.parametrize("policy", list(DowngradePolicy))
+    def test_v1_1_metadata_downgrade(
         self,
-        calibrator_type: (
-            xtce.SplineCalibrator
-            | xtce.PolynomialCalibrator
-            | xtce.MathOperationCalibrator
-        ),
-        version: XtceVersion,
+        field: str,
+        value: object,
+        policy: DowngradePolicy,
+        caplog: pytest.LogCaptureFixture,
     ) -> None:
-        """Round-trip a Calibrator wrapping each calibrator_type variant."""
-        original = xtce.Calibrator(calibrator_type=calibrator_type)
+        """Apply the downgrade policy to each unsupported metadata field."""
+        model = _polynomial().model_copy(update={field: value})
+        with caplog.at_level(logging.WARNING, logger="xtce_lib.xtce._base"):
+            if policy is DowngradePolicy.STRICT:
+                with pytest.raises(XtceDowngradeError, match=field):
+                    model.to_xsdata(XtceVersion.V1_1, policy)
+                return
+            raw = model.to_xsdata(XtceVersion.V1_1, policy)
+        assert raw == _raw_polynomial(XtceVersion.V1_1)
+        warnings = _warnings(caplog)
+        assert len(warnings) == (1 if policy is DowngradePolicy.WARN else 0)
+        if warnings:
+            assert field in warnings[0]
 
-        round_tripped = xtce.Calibrator.from_xsdata(
-            original.to_xsdata(version), version
-        )
-
-        assert round_tripped == original
-
-    def test_v1_1_preserves_long_description_and_aliases(self) -> None:
-        """XTCE 1.1 natively supports long_description and aliases."""
-        original = xtce.Calibrator(
-            long_description="A long description",
-            aliases=[xtce.Alias(namespace="Bus", alias="BatteryVoltage")],
-            calibrator_type=xtce.PolynomialCalibrator(
-                terms=[xtce.Term(coefficient=1.0, exponent=0)]
-            ),
-        )
-
-        round_tripped = xtce.Calibrator.from_xsdata(
-            original.to_xsdata(XtceVersion.V1_1), XtceVersion.V1_1
-        )
-
-        assert round_tripped == original
-
-    @pytest.mark.parametrize("version", SUPPORTED_BASE_CALIBRATOR_VERSIONS)
-    def test_downgrade_strict_rejects_long_description(
-        self, version: XtceVersion
+    @pytest.mark.parametrize("policy", list(DowngradePolicy))
+    def test_v1_1_default_metadata_is_lossless(
+        self, policy: DowngradePolicy, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """Exporting long_description to 1.2+ should raise in strict mode."""
-        model = xtce.Calibrator(
-            long_description="A long description",
-            calibrator_type=xtce.PolynomialCalibrator(
-                terms=[xtce.Term(coefficient=1.0, exponent=0)]
-            ),
-        )
-
-        with pytest.raises(XtceDowngradeError):
-            model.to_xsdata(version, DowngradePolicy.STRICT)
-
-    @pytest.mark.parametrize("version", SUPPORTED_BASE_CALIBRATOR_VERSIONS)
-    def test_downgrade_strict_rejects_aliases(self, version: XtceVersion) -> None:
-        """Exporting aliases to 1.2+ should raise in strict mode."""
-        model = xtce.Calibrator(
-            aliases=[xtce.Alias(namespace="Bus", alias="BatteryVoltage")],
-            calibrator_type=xtce.PolynomialCalibrator(
-                terms=[xtce.Term(coefficient=1.0, exponent=0)]
-            ),
-        )
-
-        with pytest.raises(XtceDowngradeError):
-            model.to_xsdata(version, DowngradePolicy.STRICT)
-
-    @pytest.mark.parametrize("version", SUPPORTED_BASE_CALIBRATOR_VERSIONS)
-    def test_downgrade_ignore_drops_long_description_and_aliases(
-        self, version: XtceVersion
-    ) -> None:
-        """Exporting long_description/aliases to 1.2+ should succeed under IGNORE."""
-        model = xtce.Calibrator(
-            long_description="A long description",
-            aliases=[xtce.Alias(namespace="Bus", alias="BatteryVoltage")],
-            calibrator_type=xtce.PolynomialCalibrator(
-                terms=[xtce.Term(coefficient=1.0, exponent=0)]
-            ),
-        )
-
-        xsdata_obj = model.to_xsdata(version, DowngradePolicy.IGNORE)
-
-        assert xsdata_obj.name == model.name
+        """Export absent metadata without downgrade warnings."""
+        with caplog.at_level(logging.WARNING, logger="xtce_lib.xtce._base"):
+            raw = self._make_model().to_xsdata(XtceVersion.V1_1, policy)
+        assert raw == _raw_polynomial(XtceVersion.V1_1)
+        assert _warnings(caplog) == []
 
 
-class TestContextCalibrator:
-    """Test ContextCalibrator model."""
+class TestCalibrator(VersionedModelTestMixin[xtce.Calibrator]):
+    """Test `xtce.Calibrator`."""
 
-    @pytest.mark.parametrize("version", SUPPORTED_BASE_CALIBRATOR_VERSIONS)
-    def test_round_trip(self, version: XtceVersion) -> None:
-        """Round-trip a context calibrator through XTCE 1.2 and 1.3."""
-        original = xtce.ContextCalibrator(
-            context_match=_make_context_match(),
-            calibrator=xtce.Calibrator(
-                calibrator_type=xtce.PolynomialCalibrator(
-                    terms=[xtce.Term(coefficient=1.0, exponent=0)]
+    def _make_model(self) -> xtce.Calibrator:
+        """Build a polynomial calibrator wrapper."""
+        return xtce.Calibrator(calibrator_type=_polynomial())
+
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the corresponding raw calibrator wrapper."""
+        return VERSION_MODULES[version].CalibratorType(choice=_raw_polynomial(version))
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_from_xsdata(self, version: XtceVersion) -> None:
+        """Import a polynomial calibrator wrapper."""
+        self._assert_from_xsdata(version)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_to_xsdata(self, version: XtceVersion) -> None:
+        """Export a polynomial calibrator wrapper."""
+        self._assert_to_xsdata(version)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    @pytest.mark.parametrize("kind", ["spline", "math"])
+    def test_other_calibrator_choices(self, version: XtceVersion, kind: str) -> None:
+        """Import and export the spline and math-operation alternatives."""
+        module = VERSION_MODULES[version]
+        if kind == "spline":
+            model = xtce.Calibrator(calibrator_type=_spline())
+            raw_choice = _raw_spline(version)
+        else:
+            model = xtce.Calibrator(
+                calibrator_type=xtce.MathOperationCalibrator(
+                    operation=[
+                        xtce.ParameterInstanceRef(ref=XtcePath("/System/Reading"))
+                    ]
                 )
+            )
+            raw_type = (
+                module.MathOperationType
+                if version is XtceVersion.V1_1
+                else module.MathOperationCalibratorType
+            )
+            raw_choice = raw_type(
+                choice=[
+                    module.ParameterInstanceRefType(parameter_ref="/System/Reading")
+                ]
+            )
+        raw = module.CalibratorType(choice=raw_choice)
+        assert model.to_xsdata(version) == raw
+        assert xtce.Calibrator.from_xsdata(raw, version) == model
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_round_trip(self, version: XtceVersion) -> None:
+        """Preserve a nested calibrator through each version."""
+        model = self._make_model()
+        assert xtce.Calibrator.from_xsdata(model.to_xsdata(version), version) == model
+
+    def test_v1_1_description_and_aliases(self) -> None:
+        """Preserve XTCE 1.1-only description and alias fields."""
+        model = xtce.Calibrator(
+            long_description="Extended description",
+            aliases=[xtce.Alias(namespace="Bus", alias="Voltage")],
+            calibrator_type=_polynomial(),
+        )
+        raw = xtce_1_1.CalibratorType(
+            long_description="Extended description",
+            alias_set=xtce_1_1.AliasSetType(
+                alias=[xtce_1_1.AliasSetType.Alias(name_space="Bus", alias="Voltage")]
+            ),
+            choice=xtce_1_1.PolynomialType(
+                term=[
+                    xtce_1_1.PolynomialType.Term(coefficient=-2.5, exponent=0),
+                    xtce_1_1.PolynomialType.Term(coefficient=3.25, exponent=2),
+                ]
             ),
         )
+        assert model.to_xsdata(XtceVersion.V1_1) == raw
+        assert xtce.Calibrator.from_xsdata(raw, XtceVersion.V1_1) == model
 
-        round_tripped = xtce.ContextCalibrator.from_xsdata(
-            original.to_xsdata(version), version
+    @pytest.mark.parametrize("version", XtceTestVersions.POST_V1_1)
+    @pytest.mark.parametrize(
+        ("field", "value"),
+        [
+            ("long_description", "Extended description"),
+            ("aliases", [xtce.Alias(namespace="Bus", alias="Voltage")]),
+        ],
+    )
+    @pytest.mark.parametrize("policy", list(DowngradePolicy))
+    def test_later_versions_drop_v1_1_fields(
+        self,
+        version: XtceVersion,
+        field: str,
+        value: object,
+        policy: DowngradePolicy,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """Apply the downgrade policy to fields absent from XTCE 1.2 and later."""
+        model = self._make_model().model_copy(update={field: value})
+        with caplog.at_level(logging.WARNING, logger="xtce_lib.xtce._base"):
+            if policy is DowngradePolicy.STRICT:
+                with pytest.raises(XtceDowngradeError, match=field):
+                    model.to_xsdata(version, policy)
+                return
+            raw = model.to_xsdata(version, policy)
+        assert raw == self._make_raw_model(version)
+        warnings = _warnings(caplog)
+        assert len(warnings) == (1 if policy is DowngradePolicy.WARN else 0)
+        if warnings:
+            assert field in warnings[0]
+
+    @pytest.mark.parametrize("policy", list(DowngradePolicy))
+    def test_nested_metadata_downgrade(
+        self, policy: DowngradePolicy, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Forward the policy to nested calibrator metadata."""
+        model = xtce.Calibrator(
+            calibrator_type=_polynomial().model_copy(update={"name": "Nested"})
+        )
+        with caplog.at_level(logging.WARNING, logger="xtce_lib.xtce._base"):
+            if policy is DowngradePolicy.STRICT:
+                with pytest.raises(XtceDowngradeError, match="name"):
+                    model.to_xsdata(XtceVersion.V1_1, policy)
+                return
+            raw = model.to_xsdata(XtceVersion.V1_1, policy)
+        assert raw == self._make_raw_model(XtceVersion.V1_1)
+        warnings = _warnings(caplog)
+        assert len(warnings) == (1 if policy is DowngradePolicy.WARN else 0)
+        if warnings:
+            assert "name" in warnings[0]
+
+
+class TestContextCalibrator(VersionedModelTestMixin[xtce.ContextCalibrator]):
+    """Test `xtce.ContextCalibrator`."""
+
+    def _make_model(self) -> xtce.ContextCalibrator:
+        """Build a conditional polynomial calibrator."""
+        return xtce.ContextCalibrator(
+            context_match=xtce.ContextMatch(
+                criteria=xtce.Comparison(ref=XtcePath("/System/Mode"), value=7)
+            ),
+            calibrator=xtce.Calibrator(calibrator_type=_polynomial()),
         )
 
-        assert round_tripped == original
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the corresponding raw conditional calibrator."""
+        module = VERSION_MODULES[version]
+        match_type = (
+            module.MatchCriteriaType
+            if version is XtceVersion.V1_1
+            else module.ContextMatchType
+        )
+        return module.ContextCalibratorType(
+            context_match=match_type(
+                choice=module.ComparisonType(parameter_ref="/System/Mode", value="7")
+            ),
+            calibrator=module.CalibratorType(choice=_raw_polynomial(version)),
+        )
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_from_xsdata(self, version: XtceVersion) -> None:
+        """Import a conditional calibrator."""
+        self._assert_from_xsdata(version)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_to_xsdata(self, version: XtceVersion) -> None:
+        """Export a conditional calibrator."""
+        self._assert_to_xsdata(version)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_round_trip(self, version: XtceVersion) -> None:
+        """Preserve the condition and calibrator through each version."""
+        model = self._make_model()
+        assert (
+            xtce.ContextCalibrator.from_xsdata(model.to_xsdata(version), version)
+            == model
+        )
 
 
-class TestLinearAdjustment:
-    """Test LinearAdjustment model."""
+class TestLinearAdjustment(VersionedModelTestMixin[xtce.LinearAdjustment]):
+    """Test `xtce.LinearAdjustment`."""
+
+    def _make_model(self) -> xtce.LinearAdjustment:
+        """Build a non-default linear adjustment."""
+        return xtce.LinearAdjustment(slope=2.5, intercept=-1.25)
+
+    def _make_raw_model(self, version: XtceVersion) -> object:
+        """Build the corresponding raw adjustment."""
+        module = VERSION_MODULES[version]
+        raw_type = (
+            module.DecimalValueType.DynamicValue.LinearAdjustment
+            if version is XtceVersion.V1_1
+            else module.LinearAdjustmentType
+        )
+        return raw_type(slope=2.5, intercept=-1.25)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_from_xsdata(self, version: XtceVersion) -> None:
+        """Import the adjustment from each version."""
+        self._assert_from_xsdata(version)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_to_xsdata(self, version: XtceVersion) -> None:
+        """Export the adjustment to each version."""
+        self._assert_to_xsdata(version)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_round_trip(self, version: XtceVersion) -> None:
+        """Preserve a non-default adjustment through each version."""
+        model = self._make_model()
+        assert (
+            xtce.LinearAdjustment.from_xsdata(model.to_xsdata(version), version)
+            == model
+        )
 
     def test_defaults(self) -> None:
-        """Default slope should be 1.0 and intercept 0.0."""
-        model = xtce.LinearAdjustment()
-
-        assert model.slope == 1.0
-        assert model.intercept == 0.0
-
-    def test_accepts_fields(self) -> None:
-        """LinearAdjustment should accept custom slope and intercept."""
-        model = xtce.LinearAdjustment(slope=2.5, intercept=-1.0)
-
-        assert model.slope == 2.5
-        assert model.intercept == -1.0
-
-    @pytest.mark.parametrize("version", SUPPORTED_CALIBRATOR_VERSIONS)
-    def test_round_trip(self, version: XtceVersion) -> None:
-        """Round-trip a linear adjustment through XTCE 1.2 and 1.3."""
-        original = xtce.LinearAdjustment(slope=2.0, intercept=1.5)
-
-        round_tripped = xtce.LinearAdjustment.from_xsdata(
-            original.to_xsdata(version), version
+        """Default to an identity adjustment."""
+        assert xtce.LinearAdjustment() == xtce.LinearAdjustment(
+            slope=1.0, intercept=0.0
         )
 
-        assert round_tripped == original
+    def test_v1_1_imports_integer_adjustment(self) -> None:
+        """Import an XTCE 1.1 integer-valued adjustment."""
+        raw = xtce_1_1.IntegerValueType.DynamicValue.LinearAdjustment(
+            slope=-3, intercept=0
+        )
+        assert xtce.LinearAdjustment.from_xsdata(
+            raw, XtceVersion.V1_1
+        ) == xtce.LinearAdjustment(slope=-3, intercept=0)
 
-    def test_from_v1_2_falls_back_to_default_slope_when_falsy(self) -> None:
-        """A falsy slope from XTCE 1.2 should default to 1.0."""
-        raw_obj = xtce_1_2.LinearAdjustmentType(slope=0.0, intercept=1.0)
+    def test_v1_2_missing_slope_defaults_to_one(self) -> None:
+        """Default an omitted XTCE 1.2 slope to one."""
+        raw = xtce_1_2.LinearAdjustmentType(slope=None, intercept=2.0)
+        assert xtce.LinearAdjustment.from_xsdata(
+            raw, XtceVersion.V1_2
+        ) == xtce.LinearAdjustment(slope=1.0, intercept=2.0)
 
-        model = xtce.LinearAdjustment._from_v1_2(raw_obj)
+    def test_v1_2_preserves_zero_slope(self) -> None:
+        """Preserve an explicit zero slope in XTCE 1.2."""
+        raw = xtce_1_2.LinearAdjustmentType(slope=0.0, intercept=2.0)
+        assert xtce.LinearAdjustment.from_xsdata(
+            raw, XtceVersion.V1_2
+        ) == xtce.LinearAdjustment(slope=0.0, intercept=2.0)
 
-        assert model.slope == 1.0
-        assert model.intercept == 1.0
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_round_trip_zero_slope(self, version: XtceVersion) -> None:
+        """Preserve a zero slope and nonzero intercept through each version."""
+        model = xtce.LinearAdjustment(slope=0.0, intercept=2.0)
+        assert (
+            xtce.LinearAdjustment.from_xsdata(model.to_xsdata(version), version)
+            == model
+        )
 
 
 class TestMathOperation:
-    """Test MathOperation model (base class for triggered math operations)."""
+    """Test `xtce.MathOperation`."""
 
     def test_inherits_rpn_validation(self) -> None:
-        """MathOperation should enforce the same RPN validation as its parent."""
-        with pytest.raises(ValidationError):
+        """Validate reverse Polish notation in math operations."""
+        assert xtce.MathOperation(operation=[xtce.ValueOperand(value=1)]).operation == [
+            xtce.ValueOperand(value=1)
+        ]
+        with pytest.raises(ValidationError, match="stack underflow"):
             xtce.MathOperation(
-                operation=[xtce.ValueOperand(value=1.0), xtce.MathOperator.ADD]
+                operation=[xtce.ValueOperand(value=1), xtce.MathOperator.ADD]
             )
-
-    def test_accepts_valid_operation(self) -> None:
-        """MathOperation should accept a valid RPN operation sequence."""
-        model = xtce.MathOperation(operation=[xtce.ValueOperand(value=1.0)])
-
-        assert model.operation == [xtce.ValueOperand(value=1.0)]
