@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/nrmiersen/xtce-lib/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nrmiersen/xtce-lib/actions/workflows/ci.yml)
 [![Coverage](https://raw.githubusercontent.com/nrmiersen/xtce-lib/badges/coverage.svg)](https://github.com/nrmiersen/xtce-lib/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/xtce-lib)](https://pypi.org/project/xtce-lib/)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://opensource.org/licenses/MIT)
 [![Development Status](https://img.shields.io/badge/status-alpha-orange.svg)](https://img.shields.io/badge/status-alpha-orange.svg)
