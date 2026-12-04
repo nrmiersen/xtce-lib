@@ -23,21 +23,27 @@ class BaseAlarm(XtceBaseModel, ABC):
     name: str | None = None
     """An optional name for the alarm.
 
-    **XTCE versions:** 1.2, 1.3
+    ---
+
+    **XTCE versions:** `1.2`, `1.3`
 
     """
 
     description: str | None = None
     """An optional description for the alarm.
 
-    **XTCE versions:** 1.2, 1.3
+    ---
+
+    **XTCE versions:** `1.2`, `1.3`
 
     """
 
     ancillary_data: list[AncillaryData] = Field(default_factory=list)
     """Ancillary data associated with this alarm.
 
-    **XTCE versions:** 1.2, 1.3
+    ---
+
+    **XTCE versions:** `1.2`, `1.3`
 
     """
 

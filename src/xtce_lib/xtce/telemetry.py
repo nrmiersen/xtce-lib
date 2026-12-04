@@ -102,6 +102,7 @@ class MessageSet(OptionalNameDescriptionBase):
     """The optional set name.
 
     XTCE 1.1 permits arbitrary strings; XTCE 1.2 and later require a valid NameType.
+
     """
 
     messages: list[Message] = Field(default_factory=list)

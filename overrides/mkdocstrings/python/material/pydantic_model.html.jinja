@@ -1,5 +1,6 @@
 {% extends "class.html.jinja" %}
 
+{# Render the underlying type for Annotated fields and nested unions #}
 {% macro annotation(expression) -%}
   {%- if config.unwrap_annotated and expression.operator is defined and expression.operator == "|" -%}
     {{ annotation(expression.left) }} | {{ annotation(expression.right) }}
@@ -10,6 +11,7 @@
   {%- endif -%}
 {%- endmacro %}
 
+{# Show a constructor-style signature for XTCE Pydantic models #}
 {% block signature scoped %}
   {% if class.path.startswith("xtce_lib.xtce.") and config.show_signature and config.separate_signature %}
     {% set fields = [] %}

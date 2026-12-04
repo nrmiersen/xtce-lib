@@ -1,3 +1,4 @@
+// Open any enclosing API class disclosures for the current or requested anchor
 function expandApiAnchor(hash = location.hash) {
     if (!hash) return;
     let target;
@@ -14,6 +15,7 @@ function expandApiAnchor(hash = location.hash) {
     }
 }
 
+// Make nested entries in the secondary navigation collapsible
 function prepareApiToc() {
     if (!document.querySelector(".doc.doc-object")) return;
     document.querySelectorAll(".md-nav--secondary .md-nav__item").forEach((item, index) => {
@@ -41,6 +43,7 @@ function prepareApiToc() {
     });
 }
 
+// Wrap XTCE class headings and descriptions in expandable disclosures
 function prepareApiClasses() {
     document.querySelectorAll(".doc.doc-object.doc-class").forEach((object) => {
         const heading = object.querySelector(":scope > .doc-heading[id]");
@@ -65,6 +68,7 @@ function prepareApiClasses() {
     expandApiAnchor();
 }
 
+// Keep disclosures open when users navigate to an anchor within a class
 document.addEventListener("click", (event) => {
     const link = event.target.closest("a[href]");
     if (!link) return;
@@ -74,6 +78,7 @@ document.addEventListener("click", (event) => {
     }
 });
 window.addEventListener("hashchange", () => expandApiAnchor());
+// Re-run setup after Material for MkDocs swaps page content, or on initial load
 if (typeof document$ !== "undefined") {
     document$.subscribe(prepareApiClasses);
 } else if (document.readyState === "loading") {

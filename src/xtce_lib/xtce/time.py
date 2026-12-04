@@ -194,10 +194,10 @@ class ReferenceTime(XtceBaseModel):
 
     If using a `datetime.date`, the time is assumed to be 00:00:00.
 
-    `datetime.datetime` is only supported by XTCE 1.2 and later. When exported to
-    XTCE 1.1, strict downgrade rejects it; warning and ignore policies drop its time.
-    XTCE 1.1 supports only the TAI named epoch, and other named epochs cannot be
-    exported even with warning or ignore policies.
+    `datetime.datetime` is only supported by XTCE 1.2 and later. When exported to XTCE
+    1.1, strict downgrade rejects it; warning and ignore policies drop its time. XTCE
+    1.1 supports only the TAI named epoch, and other named epochs cannot be exported
+    even with warning or ignore policies.
 
     """
 

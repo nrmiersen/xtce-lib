@@ -319,8 +319,8 @@ class ArrayArgument(ArrayData):
     """The dimensions of the array.
 
     A `None` entry indicates bounds unknown in XTCE 1.1. All bounds must be supplied
-    before exporting to XTCE 1.2 or later. Exporting known bounds to XTCE 1.1
-    retains only the dimension count and applies the downgrade policy.
+    before exporting to XTCE 1.2 or later. Exporting known bounds to XTCE 1.1 retains
+    only the dimension count and applies the downgrade policy.
 
     """
 

@@ -25,9 +25,9 @@ class ParameterRef(XtceBaseModel):
         Field(
             ...,
             examples=[
-                "/ConkSat/Bus/BatteryVoltage",
-                "../Bus/BatteryVoltage",
-                "../Payload/Camera/ExposureTime",
+                XtcePath("/ConkSat/Bus/BatteryVoltage"),
+                XtcePath("../Bus/BatteryVoltage"),
+                XtcePath("../Payload/Camera/ExposureTime"),
             ],
             json_schema_extra={"pattern": EXPD_NAME_REF_W_PATH},
         )

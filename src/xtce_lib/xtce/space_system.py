@@ -321,7 +321,11 @@ class Service(NameDescriptionBase):
         list[Annotated[MessageRef, BeforeValidator(_require_message_ref)]]
         | list[Annotated[ContainerRef, BeforeValidator(_require_container_ref)]]
     ) = Field(default_factory=list)
-    """Message references or container references. At least one is required for export."""
+    """Message references or container references.
+
+    At least one is required for export.
+
+    """
 
     @field_validator("refs", mode="before")
     @classmethod
@@ -470,87 +474,114 @@ class Service(NameDescriptionBase):
 
 
 class SpaceSystem(NameDescriptionBase):
-    """A collection of SpaceSystem(s).
+    """Define a space system.
 
-    Each SpaceSystem may include space assets, ground assets, multi-satellite systems
-    and sub-systems. A SpaceSystem is the root element for the set of data necessary to
-    monitor and command an arbitrary space device - this includes the binary
-    decomposition the data streams going into and out of a device.
+    Each space system may include space assets, ground assets, multi-satellite systems
+    and sub-systems. A space system is the root element for the set of data necessary
+    to monitor and command an arbitrary space device - this includes the binary
+    decomposition of the data streams going into and out of a device.
 
     """
 
     header: Header | None = None
-    """The Header element contains optional descriptive information about this
-    SpaceSystem or the document as a whole when specified at the root SpaceSystem.
+    """Define optional descriptive information for the space system, or the document as
+    a whole.
 
-    **XTCE versions:** 1.1, 1.2, 1.3
+    ---
+
+    **XTCE versions:** `1.1`, `1.2`, `1.3`
 
     """
 
     telemetry_metadata: TelemetryMetadata = Field(default_factory=TelemetryMetadata)
-    """This element contains descriptions of the telemetry created on the space
-    asset/device and sent to other data consumers.
+    """Define the telemetry that is created on the space system and sent to other data
+    consumers.
 
-    **XTCE versions:** 1.1, 1.2, 1.3
+    ---
+
+    **XTCE versions:** `1.1`, `1.2`, `1.3`
 
     """
 
     command_metadata: CommandMetadata = Field(default_factory=CommandMetadata)
-    """This element contains descriptions of the commands and their associated
-    constraints and verifications that can be sent to the space asset/device.
+    """Define the commands and their associated constraints and verifications that can
+    be sent to the space system.
 
-    **XTCE versions:** 1.1, 1.2, 1.3
+    ---
+
+    **XTCE versions:** `1.1`, `1.2`, `1.3`
 
     """
 
     services: list[Service] = Field(default_factory=list)
     """A logical grouping of container and/or messages.
 
-    **XTCE versions:** 1.1, 1.2, 1.3
+    ---
+
+    **XTCE versions:** `1.1`, `1.2`, `1.3`
 
     """
 
     space_systems: list["SpaceSystem"] = Field(default_factory=list)
-    """Additional SpaceSystem elements may be used like namespaces to segregate portions
-    of the space asset/device into convenient groupings or may be used to specialize a
-    product line generic SpaceSystem to a specific asset instance.
+    """Define additional space systems.
+    
+    May be used as namespaces to segregate portions of the space system into convenient
+    groupings. May also be used to specialize a product line generic space system to a
+    specific asset instance.
 
-    **XTCE versions:** 1.1, 1.2, 1.3
+    ---
+
+    **XTCE versions:** `1.1`, `1.2`, `1.3`
 
     """
 
     system_type: SystemType = SystemType.UNKNOWN
-    """Type of the space system.
+    """What this space system represents.
 
-    Represents what from a space enterprise this SpaceSystem element represents. See the
-    individual enumeration descriptions in SystemType.
+    ---
 
-    **XTCE versions:** 1.3
+    **XTCE versions:** `1.3`
 
     """
 
     asset_type: str = Field(
         default="unknown",
-        examples=["spacecraft", "aircraft", "device"],
+        examples=["Spacecraft", "Aircraft", "Ground Entry Point"],
     )
-    """Broad name for the type of asset.
+    """The broad name for the type of asset.
 
-    **XTCE versions:** 1.3
+    ---
+
+    **XTCE versions:** `1.3`
 
     """
 
     operational_status: str | None = Field(
         default=None,
-        examples=["operational", "non-operational"],
+        examples=["Operational", "Non-Operational", "Development"],
     )
-    """Optional descriptive attribute for document owner convenience.
+    """Optionally describe the status of this document.
 
-    **XTCE versions:** 1.1, 1.2, 1.3
+    ---
+
+    **XTCE versions:** `1.1`, `1.2`, `1.3`
 
     """
 
-    base: str | None = None
-    """**XTCE versions:** 1.2, 1.3."""
+    base: str | None = Field(
+        default=None,
+        examples=["https://example.com/xtce/", "../shared/", "/data/xtce/"],
+    )
+    """Optional base URI for resolving relative URIs in this space system and its
+    descendants.
+
+    This corresponds to the standard XML `xml:base` attribute.
+
+    ---
+
+    **XTCE versions:** `1.2`, `1.3`
+
+    """
 
     def _child_scope(self, child: XtceBaseModel, scope: XtcePath) -> XtcePath:
         if isinstance(child, SpaceSystem):

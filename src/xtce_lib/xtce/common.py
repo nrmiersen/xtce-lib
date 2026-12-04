@@ -31,7 +31,9 @@ class Alias(XtceBaseModel):
     The namespace generally identifies the purpose of the alternate name, whether for
     software variable names, additional operator names, or whatever the purpose.
 
-    **XTCE versions:** 1.1, 1.2, 1.3
+    ---
+
+    **XTCE versions:** `1.1`, `1.2`, `1.3`
 
     """
 
@@ -45,7 +47,9 @@ class Alias(XtceBaseModel):
     useful for capturing legacy identifiers for systems with unusual naming conventions.
     It is also useful for capturing variable names in software, amongst other things.
 
-    **XTCE versions:** 1.1, 1.2, 1.3
+    ---
+
+    **XTCE versions:** `1.1`, `1.2`, `1.3`
 
     """
 
@@ -94,7 +98,7 @@ class Alias(XtceBaseModel):
 
 
 class AncillaryData(XtceBaseModel):
-    """Used for any other data associated with a named item.
+    """Define any other data associated with a named element.
 
     May be used to include administrative data (e.g., version, CM or tags) or
     potentially any MIME type. Data may be included or given as an href.
@@ -104,7 +108,9 @@ class AncillaryData(XtceBaseModel):
     name: str = Field(..., examples=["ContainerSize", "SizeRangeDict", "SizeRangeXml"])
     """The identifier for this ancillary data.
 
-    **XTCE versions:** 1.1, 1.2, 1.3
+    ---
+
+    **XTCE versions:** `1.1`, `1.2`, `1.3`
 
     """
 
@@ -118,7 +124,9 @@ class AncillaryData(XtceBaseModel):
     )
     """The value to store as ancillary data.
 
-    **XTCE versions:** 1.1, 1.2, 1.3
+    ---
+
+    **XTCE versions:** `1.1`, `1.2`, `1.3`
 
     """
 
@@ -128,7 +136,9 @@ class AncillaryData(XtceBaseModel):
     )
     """Optional text encoding method for the element text content of this element.
 
-    **XTCE versions:** 1.1, 1.2, 1.3
+    ---
+
+    **XTCE versions:** `1.1`, `1.2`, `1.3`
 
     """
 
@@ -142,7 +152,9 @@ class AncillaryData(XtceBaseModel):
     )
     """Optional Uniform Resource Identifier for this ancillary data.
 
-    **XTCE versions:** 1.1, 1.2, 1.3
+    ---
+
+    **XTCE versions:** `1.1`, `1.2`, `1.3`
 
     """
 
@@ -205,9 +217,7 @@ class AncillaryData(XtceBaseModel):
 
 
 class DescriptionBase(XtceBaseModel, ABC):
-    """An abstract schema type used as basis for NameDescriptionBase and
-    OptionalNameDescriptionBase.
-    """
+    """Abstract base class for elements with descriptions."""
 
     short_description: str | None = Field(
         default=None,
@@ -218,9 +228,11 @@ class DescriptionBase(XtceBaseModel, ABC):
             "An unsigned 8-bit integer",
         ],
     )
-    """Optional short description to be used for explanation of this element.
+    """Optional brief description of the element.
 
-    **XTCE versions:** 1.1, 1.2, 1.3
+    ---
+
+    **XTCE versions:** `1.1`, `1.2`, `1.3`
 
     """
 
@@ -242,26 +254,31 @@ class DescriptionBase(XtceBaseModel, ABC):
             ),
         ],
     )
-    """Optional long form description to be used for explanatory descriptions of this
-    element and may include HTML markup using CDATA.
+    """Optional long form description of the element.
 
-    Long descriptions are of unbounded length.
+    Long descriptions are of unbounded length, and may include HTML markup using CDATA.
 
-    **XTCE versions:** 1.1, 1.2, 1.3
+    ---
+
+    **XTCE versions:** `1.1`, `1.2`, `1.3`
 
     """
 
     aliases: list[Alias] = Field(default_factory=list)
-    """Used to contain alternate names or IDs for the element.
+    """Define alternate names or IDs for the element.
 
-    **XTCE versions:** 1.1, 1.2, 1.3
+    ---
+
+    **XTCE versions:** `1.1`, `1.2`, `1.3`
 
     """
 
     ancillary_data: list[AncillaryData] = Field(default_factory=list)
-    """Used to contain any ancillary data associated with the element.
+    """Define ancillary/additional data associated with the element.
 
-    **XTCE versions:** 1.1, 1.2, 1.3
+    ---
+
+    **XTCE versions:** `1.1`, `1.2`, `1.3`
 
     """
 
@@ -385,16 +402,18 @@ class DescriptionBase(XtceBaseModel, ABC):
 
 
 class NameDescriptionBase(DescriptionBase, ABC):
-    """A base schema used by many other schema types throughout the schema."""
+    """Abstract base class for elements with a name and descriptions."""
 
     name: str = Field(
         ...,
         pattern=r"^[^./:\[\] ]+$",
-        examples=["BatteryVoltage", "setSpeed", "uint8"],
+        examples=["BatteryVoltage", "setSpeed", "uint8", "ConkSat-1", "Commanding"],
     )
     """The name of this element.
 
-    **XTCE versions:** 1.1, 1.2, 1.3
+    ---
+
+    **XTCE versions:** `1.1`, `1.2`, `1.3`
 
     """
 
@@ -437,9 +456,7 @@ class NameDescriptionBase(DescriptionBase, ABC):
 
 
 class OptionalNameDescriptionBase(DescriptionBase, ABC):
-    """A base schema used by most elements that have an optional name with optional
-    descriptions.
-    """
+    """Abstract base class for elements with an optional name and descriptions."""
 
     name: str | None = Field(
         default=None,
@@ -448,7 +465,9 @@ class OptionalNameDescriptionBase(DescriptionBase, ABC):
     )
     """The optional name of this element.
 
-    **XTCE versions:** 1.1, 1.2, 1.3
+    ---
+
+    **XTCE versions:** `1.1`, `1.2`, `1.3`
 
     """
 

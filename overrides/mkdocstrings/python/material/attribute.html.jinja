@@ -1,18 +1,20 @@
 {% extends "_base/attribute.html.jinja" %}
 
+{# Read the field's declared XTCE versions from its docstring metadata #}
 {% macro xtce_versions_for(attribute) -%}
   {% set result = namespace(versions="") %}
   {% if attribute.docstring %}
     {% for line in attribute.docstring.value.splitlines() %}
       {% set line = line.strip() %}
       {% if line.startswith("**XTCE versions:**") %}
-        {% set result.versions = line.split("**XTCE versions:**", 1)[1].strip().rstrip(".") %}
+        {% set result.versions = line.split("**XTCE versions:**", 1)[1].strip().rstrip(".").replace("`", "") %}
       {% endif %}
     {% endfor %}
   {% endif %}
   {{- result.versions -}}
 {%- endmacro %}
 
+{# Extract supported Pydantic constraints from Annotated field types #}
 {% macro annotated_constraints(expression) %}
   {% if expression.operator is defined and expression.operator == "|" %}
     {{ annotated_constraints(expression.left) }}
@@ -28,6 +30,7 @@
   {% endif %}
 {% endmacro %}
 
+{# Replace the Pydantic implementation label with XTCE version badges #}
 {% block labels scoped %}
   {% with labels = attribute.labels|reject("equalto", "pydantic-field")|list %}
     {% include "labels.html.jinja" with context %}
@@ -50,12 +53,13 @@
   {% endif %}
 {% endblock labels %}
 
+{# Keep the version metadata out of the displayed field description #}
 {% block docstring scoped %}
   {% set version_text = xtce_versions_for(attribute) %}
   {% if version_text and attribute.docstring %}
     {% set lines = namespace(values=[]) %}
     {% for line in attribute.docstring.value.splitlines() %}
-      {% if not line.strip().startswith("**XTCE versions:**") %}
+      {% if not line.strip().startswith("**XTCE versions:**") and not line.strip().startswith("---") %}
         {% if lines.values.append(line) %}{% endif %}
       {% endif %}
     {% endfor %}
@@ -68,6 +72,7 @@
   {% endif %}
 {% endblock docstring %}
 
+{# Add inherited enum descriptions and Pydantic field metadata #}
 {% block contents scoped %}
   {{ super() }}
   {% if config.extra.enum_member_descriptions and not attribute.docstring and attribute.parent.docstring %}
@@ -98,15 +103,17 @@
       {% if examples|join(", ")|length > 80 or "\n" in examples|join %}
         <p class="api-field-metadata"><strong>Examples:</strong></p>
         <ul class="api-field-examples">
-          {% for example in examples %}<li><code>{{ example }}</code></li>{% endfor %}
+          {% for example in examples %}
+            <li>{% filter highlight(language="python", inline=True) %}{{ example }}{% endfilter %}</li>
+          {% endfor %}
         </ul>
       {% else %}
         <p class="api-field-metadata"><strong>Examples:</strong>
-          {% for example in examples %}<code>{{ example }}</code>{% if not loop.last %}, {% endif %}{% endfor %}
+          {% for example in examples %}{% filter highlight(language="python", inline=True) %}{{ example }}{% endfilter %}{% if not loop.last %}, {% endif %}{% endfor %}
         </p>
       {% endif %}
     {% elif "examples" in metadata and metadata.examples.elements is not defined %}
-      <p class="api-field-metadata"><strong>Examples:</strong> <code>{{ metadata.examples }}</code></p>
+      <p class="api-field-metadata"><strong>Examples:</strong> {% filter highlight(language="python", inline=True) %}{{ metadata.examples }}{% endfilter %}</p>
     {% endif %}
     {% if "json_schema_extra" in metadata %}
       <details class="api-field-extra"><summary>Schema metadata</summary><code>{{ metadata.json_schema_extra }}</code></details>

@@ -524,9 +524,9 @@ class DataEncoding(XtceBaseModel, ABC):
     being first in the list, and for leastSignificantByteFirst/little endian as 0
     (0x0D), 1 (0x0C), 2 (0x0B), 3 (0x0A) with 0 being first in the list.
 
-    Explicit byte-order lists must contain at least two entries in XTCE 1.1.
-    Little-endian order with an unknown size cannot be represented in XTCE 1.1
-    and is subject to the downgrade policy.
+    Explicit byte-order lists must contain at least two entries in XTCE 1.1. Little-
+    endian order with an unknown size cannot be represented in XTCE 1.1 and is subject
+    to the downgrade policy.
 
     """
 

@@ -20,8 +20,8 @@ from xtce_lib.generated import xtce_1_1, xtce_1_2, xtce_1_3
 
 from ._base import XtceBaseModel
 from ._pattern import EXPD_NAME_REF_NO_PATH, EXPD_NAME_REF_W_PATH, NAME_REF_W_PATH
+from ._type_aliases import XtceInitialValue
 from ._util import (
-    XtceInitialValue,
     coerce,
     json_initial_value,
     reject_json_constant,
@@ -114,10 +114,12 @@ class Argument(NameDescriptionBase):
     ) = None
     """The initial value of the argument.
 
-    XTCE 1.3 import interprets valid JSON arrays and objects as composite values,
-    even when the referenced type is a string. JSON strings within composites remain
-    strings, bytes and time values cannot be recovered without resolving their types.
+    XTCE 1.3 import interprets valid JSON arrays and objects as composite values, even
+    when the referenced type is a string. JSON strings within composites remain strings,
+    bytes and time values cannot be recovered without resolving their types.
+
     """
+
     _v1_1_type = xtce_1_1.MetaCommandType.ArgumentList.Argument
     _v1_2_type = xtce_1_2.ArgumentType
     _v1_3_type = xtce_1_3.ArgumentType
@@ -525,6 +527,7 @@ class Significance(XtceBaseModel):
     """Define the significance of a meta command.
 
     XTCE 1.1 consequence levels without a model equivalent cannot be imported.
+
     """
 
     space_system_at_risk: Annotated[
@@ -853,6 +856,7 @@ class ParameterToSet(ParameterRef):
     """The derivation or new value to set for the parameter.
 
     A value is required when importing or exporting XTCE.
+
     """
 
     set_on_verification: VerifierType = VerifierType.COMPLETE
@@ -1717,7 +1721,10 @@ class CommandMetadata(XtceBaseModel):
         default_factory=list,
     )
     """A list of command definitions with their arguments, parameters, and container
-    encoding descriptions. At least one command is required for XTCE 1.1 export.
+    encoding descriptions.
+
+    At least one command is required for XTCE 1.1 export.
+
     """
 
     # TODO validate the reference is a MetaCommand

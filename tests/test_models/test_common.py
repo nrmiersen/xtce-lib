@@ -406,7 +406,13 @@ class TestNameDescriptionBase(VersionedModelTestMixin[xtce.NameDescriptionBase])
         name = xtce.NameDescriptionBase.model_json_schema()["properties"]["name"]
 
         assert name["pattern"] == r"^[^./:\[\] ]+$"
-        assert name["examples"] == ["BatteryVoltage", "setSpeed", "uint8"]
+        assert name["examples"] == [
+            "BatteryVoltage",
+            "setSpeed",
+            "uint8",
+            "ConkSat-1",
+            "Commanding",
+        ]
 
     @pytest.mark.parametrize("version", XtceTestVersions.ALL)
     def test_round_trip(self, version: XtceVersion) -> None:

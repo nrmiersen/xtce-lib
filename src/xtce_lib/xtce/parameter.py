@@ -13,7 +13,6 @@ from xtce_lib.common.xtce_version import XtceVersion
 from xtce_lib.exceptions import DowngradePolicy
 from xtce_lib.generated import xtce_1_1, xtce_1_2, xtce_1_3
 from xtce_lib.xtce._util import (
-    XtceInitialValue,
     coerce,
     json_initial_value,
     reject_json_constant,
@@ -22,6 +21,7 @@ from xtce_lib.xtce._util import (
 
 from ._base import XtceBaseModel
 from ._pattern import NAME_REF_W_PATH
+from ._type_aliases import XtceInitialValue
 from .alarm import (
     BinaryAlarm,
     BinaryContextAlarm,
@@ -762,8 +762,8 @@ class ArrayParameter(ArrayData):
     """The dimensions of this array parameter.
 
     A `None` entry indicates bounds unknown in XTCE 1.1. All bounds must be supplied
-    before exporting to XTCE 1.2 or later. Exporting known bounds to XTCE 1.1
-    retains only the dimension count and applies the downgrade policy.
+    before exporting to XTCE 1.2 or later. Exporting known bounds to XTCE 1.1 retains
+    only the dimension count and applies the downgrade policy.
 
     """
 
@@ -1357,9 +1357,10 @@ class Parameter(NameDescriptionBase):
     ) = None
     """The initial value of the parameter.
 
-    XTCE 1.3 import interprets valid JSON arrays and objects as composite values,
-    even when the referenced type is a string. JSON strings within composites remain
-    strings; bytes and time values cannot be recovered without resolving their types.
+    XTCE 1.3 import interprets valid JSON arrays and objects as composite values, even
+    when the referenced type is a string. JSON strings within composites remain strings;
+    bytes and time values cannot be recovered without resolving their types.
+
     """
 
     properties: ParameterProperties | None = None

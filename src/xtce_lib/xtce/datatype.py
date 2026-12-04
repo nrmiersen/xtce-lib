@@ -15,9 +15,8 @@ from xtce_lib.generated import xtce_1_1, xtce_1_2, xtce_1_3
 
 from ._base import XtceBaseModel
 from ._pattern import NAME_REF_W_PATH
-from ._type_aliases import XtceHexOrInt
+from ._type_aliases import XtceHexOrInt, XtceInitialValue
 from ._util import (
-    XtceInitialValue,
     coerce,
     json_initial_value,
     timedelta_to_xml_duration,
@@ -2061,8 +2060,8 @@ class ArrayData(NameDescriptionBase, ABC):
     ) = None
     """The initial value of the array data type.
 
-    JSON strings remain strings on import. Bytes and time values are exported as
-    strings and cannot be recovered without resolving the referenced data type.
+    JSON strings remain strings on import. Bytes and time values are exported as strings
+    and cannot be recovered without resolving the referenced data type.
 
     """
 
@@ -2279,9 +2278,9 @@ class AggregateData(NameDescriptionBase, ABC):
     """Initial values for the aggregate data type, keyed by member name.
 
     Initial values defined in the `Member` objects will override these defaults. These
-    may recurse into nested aggregates. JSON strings remain strings on import. Bytes
-    and time values are exported as strings and cannot be recovered without resolving
-    the referenced member type.
+    may recurse into nested aggregates. JSON strings remain strings on import. Bytes and
+    time values are exported as strings and cannot be recovered without resolving the
+    referenced member type.
 
     """
 

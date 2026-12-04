@@ -130,8 +130,12 @@ class TestParameterRef(VersionedModelTestMixin[xtce.ParameterRef]):
     def test_json_schema_exposes_pattern_and_examples(self) -> None:
         """Expose the reference pattern and examples in the schema."""
         ref = xtce.ParameterRef.model_json_schema()["properties"]["ref"]
+        field_examples = xtce.ParameterRef.model_fields["ref"].examples
 
         assert ref["pattern"] == EXPD_NAME_REF_W_PATH
+        assert field_examples is not None
+        assert all(isinstance(example, XtcePath) for example in field_examples)
+        assert ref["examples"] == [str(example) for example in field_examples]
         assert ref["examples"] == [
             "/ConkSat/Bus/BatteryVoltage",
             "../Bus/BatteryVoltage",

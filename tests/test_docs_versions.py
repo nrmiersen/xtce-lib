@@ -191,17 +191,41 @@ def test_api_member_details_include_types_without_summary_tables(
     assert "aliases: list[Alias] = <factory>" in signature_text
     assert "header: Header | None = None" in signature_text
 
+    header = space_system.xpath('//*[@id="xtce_lib.xtce.SpaceSystem.header"]/..')[0]
+    header_badges = header.xpath('.//span[contains(@class, "xtce-version-badge ")]')
+    assert [
+        badge.xpath('./span[@class="xtce-version-label"]/text()')[0]
+        for badge in header_badges
+    ] == list(VERSIONS)
+    assert all(
+        "xtce-version-badge--supported" in badge.get("class", "")
+        for badge in header_badges
+    )
+
     notes = space_system.xpath('//*[@id="xtce_lib.xtce.Header.notes"]/..')[0]
-    examples = notes.xpath('.//ul[@class="api-field-examples"]/li/code/text()')
+    examples = [
+        item.xpath(".//code")[0].text_content().strip()
+        for item in notes.xpath('.//ul[@class="api-field-examples"]/li')
+    ]
     assert examples == [
         "['This XTCE is intended for use with CONKSAT-1.', "
         "'This XTCE contains separate SpaceSystems for each subsystem.']",
         "['For operator safety, do not read line 42.']",
     ]
+    assert notes.xpath(
+        './/ul[@class="api-field-examples"]//code[contains(@class, "language-python")]'
+    )
 
     data_types = html.parse(str(tmp_path / "site/api/xtce/data-types/index.html"))
     symbol = data_types.xpath('//*[@id="xtce_lib.xtce.Unit.symbol"]/..')[0]
-    assert "Examples: 'm/s^2', 'V', 'byte'" in " ".join(symbol.text_content().split())
+    symbol_examples = [
+        example.text_content()
+        for example in symbol.xpath('.//code[contains(@class, "language-python")]')
+    ]
+    assert symbol_examples == ["'m/s^2'", "'V'", "'byte'"]
+    assert symbol.xpath(
+        './/code[contains(@class, "language-python")]'
+    )
     assert not symbol.xpath('.//ul[@class="api-field-examples"]')
 
     encodings = html.parse(str(tmp_path / "site/api/xtce/encodings/index.html"))

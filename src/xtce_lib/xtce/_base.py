@@ -20,7 +20,8 @@ from typing import (
     overload,
 )
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, GetCoreSchemaHandler
+from pydantic_core import core_schema, to_jsonable_python
 
 from xtce_lib.common.validation import ValidationReport, XtceSemanticError
 from xtce_lib.common.xtce_path import XtcePath
@@ -56,6 +57,27 @@ def _iter_models(value: Any) -> Iterator[XtceBaseModel]:
 
 class XtceBaseModel(BaseModel, ABC):
     """Base model class for the unified XTCE model."""
+
+    @classmethod
+    def __get_pydantic_core_schema__(
+        cls,
+        source: type[BaseModel],
+        handler: GetCoreSchemaHandler,
+        /,
+    ) -> core_schema.CoreSchema:
+        """Stringify otherwise unsupported field examples for schema generation."""
+        original_examples = [
+            (field, field.examples)
+            for field in cls.model_fields.values()
+            if field.examples is not None
+        ]
+        try:
+            for field, examples in original_examples:
+                field.examples = to_jsonable_python(examples, fallback=str)
+            return handler(source)
+        finally:
+            for field, examples in original_examples:
+                field.examples = examples
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -337,6 +359,7 @@ class XtceBaseModel(BaseModel, ABC):
         """Return an allowed value, or a fallback if the policy permits it.
 
         Raise ValueError for an invalid value when no fallback is available.
+
         """
         if current_value in allowed_values:
             return current_value

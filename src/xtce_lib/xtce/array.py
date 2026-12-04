@@ -85,6 +85,7 @@ class Dimension(XtceBaseModel):
     Known lookup values are checked against a fixed opposite bound. If both bounds are
     lookups, their defaults are compared when present. Lookup conditions may be
     correlated, so other combinations cannot be checked independently.
+
     """
 
     start_index: int | DynamicValue | DiscreteLookupList
@@ -165,6 +166,7 @@ class ArgumentDimension(XtceBaseModel):
     Known lookup values are checked against a fixed opposite bound. If both bounds are
     lookups, their defaults are compared when present. Lookup conditions may be
     correlated, so other combinations cannot be checked independently.
+
     """
 
     start_index: int | ArgumentDynamicValue | ArgumentDiscreteLookupList

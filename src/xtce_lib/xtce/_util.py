@@ -1,21 +1,13 @@
 """Various utility functions."""
 
 import datetime
-from typing import NoReturn, Optional, TypeAlias, TypeVar
+from typing import NoReturn, Optional, TypeVar
 
-from typing_extensions import TypeAliasType
 from xsdata.models.datatype import DS_MONTH, DS_YEAR, XmlDateTime, XmlDuration
 
+from ._type_aliases import XtceValue
+
 T = TypeVar("T")
-
-XtceValue: TypeAlias = (
-    int | float | str | bool | bytes | datetime.timedelta | datetime.datetime
-)
-
-XtceInitialValue = TypeAliasType(
-    "XtceInitialValue",
-    "int | float | str | bool | bytes | datetime.timedelta | datetime.datetime | list[XtceInitialValue] | dict[str, XtceInitialValue]",
-)
 
 
 def unwrap(value: Optional[T]) -> T:

@@ -708,8 +708,10 @@ class MathOperator(StrEnum):
 
     POWER = "^"
     """Power function: ``x1 x2 -- x1**x2``."""
+
     REVERSE_POWER = "y^x"
     """Reverse power function: ``x1 x2 -- x2**x1``."""
+
     MIN = "min"
     """Minimum of two values: ``x1 x2 -- min(x1, x2)``."""
 
@@ -812,14 +814,14 @@ class MathOperator(StrEnum):
     The result can only be 0 or 1.
 
     """
+
     LOGICAL_AND = "&&"
     """Logical and: ``x1 x2 -- x1 && x2``."""
+
     LOGICAL_OR = "||"
     """Logical or: ``x1 x2 -- x1 || x2``."""
-
     LOGICAL_NOT = "!"
     """Logical not: ``x -- !x``."""
-
     EQUAL = "=="
     """Equal to: ``x1 x2 -- x1 == x2``."""
 
@@ -911,7 +913,6 @@ class MathOperator(StrEnum):
         return 1
 class ComparisonOperator(StrEnum):
     """Comparison operators for use in conditions."""
-
     EQ = "=="
     """Equal to."""
 
@@ -974,6 +975,7 @@ class ComparisonOperator(StrEnum):
         return self.func(left, right)
 class Radix(StrEnum):
     """Define the radix for numerical values."""
+
     DECIMAL = "Decimal"
     """Decimal radix (i.e. 1, 2, 3, ...)."""
 
@@ -982,10 +984,8 @@ class Radix(StrEnum):
 
     OCTAL = "Octal"
     """Octal radix (i.e. 0o1, 0o2, 0o3, ...)."""
-
     BINARY = "Binary"
     """Binary radix (i.e. 0b1, 0b10, 0b11, ...)."""
-
 class FloatingPointNotation(StrEnum):
     """Define the notation to use for floating point numbers."""
 
@@ -994,12 +994,12 @@ class FloatingPointNotation(StrEnum):
 
     SCIENTIFIC = "scientific"
     """Scientific floating point notation (e.g., 1.2345e2)."""
-
     ENGINEERING = "engineering"
     """Engineering floating point notation (e.g., 123.45e0)."""
 
 class EpochTime(StrEnum):
     """Union values of common epoch definitions for document convenience."""
+
     TAI = "TAI"
     J2000 = "J2000"
     UNIX = "UNIX"
@@ -1056,8 +1056,6 @@ class VerifierType(StrEnum):
     EXECUTING = "executing"
     COMPLETE = "complete"
     FAILED = "failed"
-
-
 class TimeWindowIsRelativeTo(StrEnum):
     """Defines the reference point for a time window."""
 
