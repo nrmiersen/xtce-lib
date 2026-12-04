@@ -9,7 +9,7 @@ on:
 
 jobs:
   typecheck:
-    name: Type check
+    name: Lint and type check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,6 +25,9 @@ jobs:
 
       - name: Install the project
         run: uv sync --all-extras --dev
+
+      - name: Run Ruff
+        run: uv run ruff check .
 
       - name: Run Pyright
         run: uv run pyright src

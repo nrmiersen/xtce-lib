@@ -1,0 +1,16 @@
+repos:
+  - repo: local
+    hooks:
+      - id: ruff
+        name: Ruff
+        entry: uv run ruff check .
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: pyright
+        name: Pyright
+        entry: uv run pyright src
+        language: system
+        pass_filenames: false
+        always_run: true
