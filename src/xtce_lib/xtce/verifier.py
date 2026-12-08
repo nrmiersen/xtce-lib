@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import datetime
 from abc import ABC
-from typing import TYPE_CHECKING, Annotated, Any, Self, assert_never
+from typing import TYPE_CHECKING, Annotated, Any, assert_never
 
 from pydantic import Field
 
@@ -224,95 +224,75 @@ class CommandVerifier(OptionalNameDescriptionBase, ABC):
     _v1_3_type = xtce_1_3.CommandVerifierType
 
     @classmethod
-    def _unpack_verifier_choice_v1_2(
-        cls: type[Self], raw_obj: xtce_1_2.CommandVerifierType
-    ) -> Any:
-        match raw_obj.choice:
-            case xtce_1_2.ComparisonType():
-                return Comparison._from_v1_2(raw_obj.choice)
-            case xtce_1_2.ComparisonListType():
-                return [
-                    Comparison._from_v1_2(comp) for comp in raw_obj.choice.comparison
-                ]
-            case xtce_1_2.ContainerRefType():
-                return ContainerRef._from_v1_2(raw_obj.choice)
-            case xtce_1_2.ParameterValueChangeType():
-                return ParameterValueChange._from_v1_2(raw_obj.choice)
-            case xtce_1_2.InputAlgorithmType():
-                return InputAlgorithm._from_v1_2(raw_obj.choice)
-            case xtce_1_2.BooleanExpressionType():
-                return BooleanExpression._from_v1_2(raw_obj.choice)
-            case None:
-                raise ValueError("invalid XTCE XML: verifier choice is None")
-            case _:
-                assert_never(raw_obj.choice)
-
-    @classmethod
-    def _unpack_check_window_choice_v1_2(
-        cls: type[Self], raw_obj: xtce_1_2.CommandVerifierType
-    ) -> Any:
-        match raw_obj.choice_1:
-            case xtce_1_2.CheckWindowType():
-                return CheckWindow._from_v1_2(raw_obj.choice_1)
-            case xtce_1_2.CheckWindowAlgorithmsType():
-                return CheckWindowAlgorithms._from_v1_2(raw_obj.choice_1)
-            case None:
-                raise ValueError("invalid XTCE XML: check_window choice is None")
-            case _:
-                assert_never(raw_obj.choice_1)
-
-    @classmethod
     def _from_v1_2_kwargs(cls, obj: xtce_1_2.CommandVerifierType) -> dict[str, Any]:
         kwargs = super()._from_v1_2_kwargs(obj)
-        kwargs["verifier"] = cls._unpack_verifier_choice_v1_2(obj)
-        kwargs["check_window"] = cls._unpack_check_window_choice_v1_2(obj)
-        return kwargs
-
-    @classmethod
-    def _unpack_verifier_choice_v1_3(
-        cls: type[Self], raw_obj: xtce_1_3.CommandVerifierType
-    ) -> Any:
-        match raw_obj.choice:
-            case xtce_1_3.ComparisonType():
-                return Comparison._from_v1_3(raw_obj.choice)
-            case xtce_1_3.ComparisonListType():
-                return [
-                    Comparison._from_v1_3(comp) for comp in raw_obj.choice.comparison
+        match obj.choice:
+            case xtce_1_2.ComparisonType():
+                kwargs["verifier"] = Comparison._from_v1_2(obj.choice)
+            case xtce_1_2.ComparisonListType():
+                kwargs["verifier"] = [
+                    Comparison._from_v1_2(comp) for comp in obj.choice.comparison
                 ]
-            case xtce_1_3.ContainerRefType():
-                return ContainerRef._from_v1_3(raw_obj.choice)
-            case xtce_1_3.ParameterValueChangeType():
-                return ParameterValueChange._from_v1_3(raw_obj.choice)
-            case xtce_1_3.InputAlgorithmType():
-                return InputAlgorithm._from_v1_3(raw_obj.choice)
-            case xtce_1_3.BooleanExpressionType():
-                return BooleanExpression._from_v1_3(raw_obj.choice)
+            case xtce_1_2.ContainerRefType():
+                kwargs["verifier"] = ContainerRef._from_v1_2(obj.choice)
+            case xtce_1_2.ParameterValueChangeType():
+                kwargs["verifier"] = ParameterValueChange._from_v1_2(obj.choice)
+            case xtce_1_2.InputAlgorithmType():
+                kwargs["verifier"] = InputAlgorithm._from_v1_2(obj.choice)
+            case xtce_1_2.BooleanExpressionType():
+                kwargs["verifier"] = BooleanExpression._from_v1_2(obj.choice)
             case None:
                 raise ValueError("invalid XTCE XML: verifier choice is None")
             case _:
-                assert_never(raw_obj.choice)
-
-    @classmethod
-    def _unpack_check_window_choice_v1_3(
-        cls: type[Self], raw_obj: xtce_1_3.CommandVerifierType
-    ) -> Any:
-        match raw_obj.choice_1:
-            case xtce_1_3.CheckWindowType():
-                return CheckWindow._from_v1_3(raw_obj.choice_1)
-            case xtce_1_3.CheckWindowAlgorithmsType():
-                return CheckWindowAlgorithms._from_v1_3(raw_obj.choice_1)
+                assert_never(obj.choice)
+        match obj.choice_1:
+            case xtce_1_2.CheckWindowType():
+                kwargs["check_window"] = CheckWindow._from_v1_2(obj.choice_1)
+            case xtce_1_2.CheckWindowAlgorithmsType():
+                kwargs["check_window"] = CheckWindowAlgorithms._from_v1_2(
+                    obj.choice_1
+                )
             case None:
                 raise ValueError("invalid XTCE XML: check_window choice is None")
             case _:
-                assert_never(raw_obj.choice_1)
+                assert_never(obj.choice_1)
+        return kwargs
 
     @classmethod
     def _from_v1_3_kwargs(cls, obj: xtce_1_3.CommandVerifierType) -> dict[str, Any]:
         from .command import ArgumentAssignment
 
         kwargs = super()._from_v1_3_kwargs(obj)
-        kwargs["verifier"] = cls._unpack_verifier_choice_v1_3(obj)
-        kwargs["check_window"] = cls._unpack_check_window_choice_v1_3(obj)
+        match obj.choice:
+            case xtce_1_3.ComparisonType():
+                kwargs["verifier"] = Comparison._from_v1_3(obj.choice)
+            case xtce_1_3.ComparisonListType():
+                kwargs["verifier"] = [
+                    Comparison._from_v1_3(comp) for comp in obj.choice.comparison
+                ]
+            case xtce_1_3.ContainerRefType():
+                kwargs["verifier"] = ContainerRef._from_v1_3(obj.choice)
+            case xtce_1_3.ParameterValueChangeType():
+                kwargs["verifier"] = ParameterValueChange._from_v1_3(obj.choice)
+            case xtce_1_3.InputAlgorithmType():
+                kwargs["verifier"] = InputAlgorithm._from_v1_3(obj.choice)
+            case xtce_1_3.BooleanExpressionType():
+                kwargs["verifier"] = BooleanExpression._from_v1_3(obj.choice)
+            case None:
+                raise ValueError("invalid XTCE XML: verifier choice is None")
+            case _:
+                assert_never(obj.choice)
+        match obj.choice_1:
+            case xtce_1_3.CheckWindowType():
+                kwargs["check_window"] = CheckWindow._from_v1_3(obj.choice_1)
+            case xtce_1_3.CheckWindowAlgorithmsType():
+                kwargs["check_window"] = CheckWindowAlgorithms._from_v1_3(
+                    obj.choice_1
+                )
+            case None:
+                raise ValueError("invalid XTCE XML: check_window choice is None")
+            case _:
+                assert_never(obj.choice_1)
         if obj.argument_restriction_list is not None:
             if not obj.argument_restriction_list.argument_assignment:
                 raise ValueError(
@@ -324,8 +304,9 @@ class CommandVerifier(OptionalNameDescriptionBase, ABC):
             ]
         return kwargs
 
-    def _enforce_v1_2_argument_restrictions(self, policy: DowngradePolicy) -> None:
-        """Enforce argument restriction loss rules when exporting to XTCE v1.2."""
+    def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
+        if isinstance(self.verifier, list) and not self.verifier:
+            raise ValueError("verifier comparison list must not be empty")
         self._enforce_unsupported_field(
             field_name="argument_restrictions",
             current_value=self.argument_restrictions,
@@ -333,11 +314,6 @@ class CommandVerifier(OptionalNameDescriptionBase, ABC):
             target_version=XtceVersion.V1_2,
             policy=policy,
         )
-
-    def _to_v1_2_kwargs(self, policy: DowngradePolicy) -> dict[str, Any]:
-        if isinstance(self.verifier, list) and not self.verifier:
-            raise ValueError("verifier comparison list must not be empty")
-        self._enforce_v1_2_argument_restrictions(policy)
 
         kwargs = super()._to_v1_2_kwargs(policy)
         kwargs["choice"] = (
