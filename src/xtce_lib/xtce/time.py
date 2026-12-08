@@ -74,6 +74,8 @@ class TimeAssociation(ParameterInstanceRef):
         # Verify Parameter.type_ref is a AbsoluteTimeParameter
         # TODO need parameter type classes to be defined before semantic validation can be implemented
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.TimeAssociationType
     _v1_2_type = xtce_1_2.TimeAssociationType
     _v1_3_type = xtce_1_3.TimeAssociationType
@@ -201,6 +203,12 @@ class ReferenceTime(XtceBaseModel):
 
     """
 
+    # TODO semantic validation
+
+    _v1_1_type = xtce_1_1.ReferenceTimeType
+    _v1_2_type = xtce_1_2.ReferenceTimeType
+    _v1_3_type = xtce_1_3.ReferenceTimeType
+
     @model_validator(mode="after")
     def validate_inputs(self) -> Self:
         """Validate that only one of `offset_from` and `epoch` is provided."""
@@ -254,10 +262,6 @@ class ReferenceTime(XtceBaseModel):
             # Verify Parameter.type_ref is a RelativeTimeParameter or
             # AbsoluteTimeParameter
             # TODO need parameter type classes to be defined before semantic validation can be implemented
-
-    _v1_1_type = xtce_1_1.ReferenceTimeType
-    _v1_2_type = xtce_1_2.ReferenceTimeType
-    _v1_3_type = xtce_1_3.ReferenceTimeType
 
     @classmethod
     def _from_v1_1_kwargs(cls, obj: xtce_1_1.ReferenceTimeType) -> dict[str, Any]:

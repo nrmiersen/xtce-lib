@@ -64,6 +64,8 @@ class IntegerParameter(IntegerData):
     context_alarms: list[NumericContextAlarm] = Field(default_factory=list)
     """The context alarms for this integer parameter."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.ParameterTypeSetType.IntegerParameterType
     _v1_2_type = xtce_1_2.IntegerParameterType
     _v1_3_type = xtce_1_3.IntegerParameterType
@@ -178,6 +180,8 @@ class FloatParameter(FloatData):
 
     context_alarms: list[NumericContextAlarm] = Field(default_factory=list)
     """The context alarms for this float parameter."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.ParameterTypeSetType.FloatParameterType
     _v1_2_type = xtce_1_2.FloatParameterType
@@ -294,6 +298,8 @@ class StringParameter(StringData):
     context_alarms: list[StringContextAlarm] = Field(default_factory=list)
     """The context alarms for this string parameter."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.ParameterTypeSetType.StringParameterType
     _v1_2_type = xtce_1_2.StringParameterType
     _v1_3_type = xtce_1_3.StringParameterType
@@ -408,6 +414,8 @@ class BinaryParameter(BinaryData):
 
     context_alarms: list[BinaryContextAlarm] = Field(default_factory=list)
     """The context alarms for this binary parameter."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.ParameterTypeSetType.BinaryParameterType
     _v1_2_type = xtce_1_2.BinaryParameterType
@@ -524,6 +532,8 @@ class BooleanParameter(BooleanData):
     context_alarms: list[BooleanContextAlarm] = Field(default_factory=list)
     """The context alarms for this boolean parameter."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.ParameterTypeSetType.BooleanParameterType
     _v1_2_type = xtce_1_2.BooleanParameterType
     _v1_3_type = xtce_1_3.BooleanParameterType
@@ -638,6 +648,8 @@ class EnumeratedParameter(EnumeratedData):
 
     context_alarms: list[EnumerationContextAlarm] = Field(default_factory=list)
     """The context alarms for this enumerated parameter."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.ParameterTypeSetType.EnumeratedParameterType
     _v1_2_type = xtce_1_2.EnumeratedParameterType
@@ -767,6 +779,8 @@ class ArrayParameter(ArrayData):
 
     """
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.ArrayDataTypeType
     _v1_2_type = xtce_1_2.ArrayParameterType
     _v1_3_type = xtce_1_3.ArrayParameterType
@@ -843,6 +857,8 @@ class ArrayParameter(ArrayData):
 class AggregateParameter(AggregateData):
     """Define an aggregate parameter."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.AggregateDataType
     _v1_2_type = xtce_1_2.AggregateParameterType
     _v1_3_type = xtce_1_3.AggregateParameterType
@@ -868,6 +884,8 @@ class RelativeTimeParameter(RelativeTimeData):
 
     context_alarms: list[TimeContextAlarm] = Field(default_factory=list)
     """The context alarms for this relative time parameter."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.ParameterTypeSetType.RelativeTimeParameterType
     _v1_2_type = xtce_1_2.RelativeTimeParameterType
@@ -982,6 +1000,8 @@ class RelativeTimeParameter(RelativeTimeData):
 class AbsoluteTimeParameter(AbsoluteTimeData):
     """Define an absolute time parameter."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.AbsoluteTimeDataType
     _v1_2_type = xtce_1_2.AbsoluteTimeParameterType
     _v1_3_type = xtce_1_3.AbsoluteTimeParameterType
@@ -1018,6 +1038,8 @@ class PhysicalAddress(XtceBaseModel):
 
     source_address: str | None = None
     """The address of the source from which this physical address is collected."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.PhysicalAddressType
     _v1_2_type = xtce_1_2.PhysicalAddressType
@@ -1110,6 +1132,8 @@ class ParameterProperties(XtceBaseModel):
 
     persistence: bool = True
     """Indicates if the parameter is persistent."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.ParameterPropertiesType
     _v1_2_type = xtce_1_2.ParameterPropertiesType
@@ -1369,6 +1393,8 @@ class Parameter(NameDescriptionBase):
     # TODO verify ref exists
     # TODO verify initial value is correct type
     # TODO verify initial value is within the bounds of the referenced parameter
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.ParameterSetType.Parameter
     _v1_2_type = xtce_1_2.ParameterType

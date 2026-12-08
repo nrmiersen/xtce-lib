@@ -58,6 +58,8 @@ class Repeat(XtceBaseModel):
 
     # TODO may need to validate >0 for DynamicValue and DiscreteLookupList
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.RepeatType
     _v1_2_type = xtce_1_2.RepeatType
     _v1_3_type = xtce_1_3.RepeatType
@@ -124,6 +126,8 @@ class ArgumentRepeat(XtceBaseModel):
     ) = 0
     """The number of bits between repeats of the entry."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.RepeatType
     _v1_2_type = xtce_1_2.ArgumentRepeatType
     _v1_3_type = xtce_1_3.ArgumentRepeatType
@@ -181,6 +185,8 @@ class LocationInContainer(XtceBaseModel):
 
     reference_location: ReferenceLocation = ReferenceLocation.PREVIOUS_ENTRY
     """The reference location for the offset within the container."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.SequenceEntryType.LocationInContainerInBits
     _v1_2_type = xtce_1_2.LocationInContainerInBitsType
@@ -262,6 +268,8 @@ class ArgumentLocationInContainer(XtceBaseModel):
 
     reference_location: ReferenceLocation = ReferenceLocation.PREVIOUS_ENTRY
     """The reference location of the entry within the container."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.SequenceEntryType.LocationInContainerInBits
     _v1_2_type = xtce_1_2.ArgumentLocationInContainerInBitsType
@@ -357,6 +365,8 @@ class SequenceEntry(XtceBaseModel, ABC):
 
     short_description: str | None = Field(default=None, max_length=80)
     """A short description of the entry."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.SequenceEntryType
     _v1_2_type = xtce_1_2.SequenceEntryType
@@ -572,6 +582,8 @@ class ArgumentSequenceEntry(XtceBaseModel, ABC):
     short_description: str | None = None
     """A short description of the entry in the container."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.SequenceEntryType
     _v1_2_type = xtce_1_2.ArgumentSequenceEntryType
     _v1_3_type = xtce_1_3.ArgumentSequenceEntryType
@@ -761,6 +773,8 @@ class ParameterRefEntry(SequenceEntry):
     )
     """A Unix-like path to a parameter."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.ParameterRefEntryType
     _v1_2_type = xtce_1_2.ParameterRefEntryType
     _v1_3_type = xtce_1_3.ParameterRefEntryType
@@ -814,6 +828,8 @@ class ArgumentParameterRefEntry(ArgumentSequenceEntry):
         json_schema_extra={"pattern": EXPD_NAME_REF_W_PATH},
     )
     """A Unix-like path to a parameter."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.ParameterRefEntryType
     _v1_2_type = xtce_1_2.ArgumentParameterRefEntryType
@@ -878,6 +894,8 @@ class ParameterSegmentRefEntry(SequenceEntry):
 
     size_in_bits: Literal[-1] | Annotated[int, Field(ge=1)]
     """The size of the parameter segment in bits."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.ParameterSegmentRefEntryType
     _v1_2_type = xtce_1_2.ParameterSegmentRefEntryType
@@ -957,6 +975,8 @@ class ArgumentParameterSegmentRefEntry(ArgumentSequenceEntry):
     size_in_bits: Literal[-1] | Annotated[int, Field(ge=1)]
     """The size of the parameter segment in bits."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.ParameterSegmentRefEntryType
     _v1_2_type = xtce_1_2.ArgumentParameterSegmentRefEntryType
     _v1_3_type = xtce_1_3.ArgumentParameterSegmentRefEntryType
@@ -1029,6 +1049,8 @@ class ContainerRefEntry(SequenceEntry):
     )
     """A Unix-like path to a container."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.ContainerRefEntryType
     _v1_2_type = xtce_1_2.ContainerRefEntryType
     _v1_3_type = xtce_1_3.ContainerRefEntryType
@@ -1078,6 +1100,8 @@ class ArgumentContainerRefEntry(ArgumentSequenceEntry):
         json_schema_extra={"pattern": NAME_REF_W_PATH},
     )
     """A Unix-like path to a container."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.ContainerRefEntryType
     _v1_2_type = xtce_1_2.ArgumentContainerRefEntryType
@@ -1138,6 +1162,8 @@ class ContainerSegmentRefEntry(SequenceEntry):
 
     size_in_bits: Literal[-1] | Annotated[int, Field(ge=1)]
     """The size of the segment in bits."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.ContainerSegmentRefEntryType
     _v1_2_type = xtce_1_2.ContainerSegmentRefEntryType
@@ -1213,6 +1239,8 @@ class ArgumentContainerSegmentRefEntry(ArgumentSequenceEntry):
     size_in_bits: Literal[-1] | Annotated[int, Field(ge=1)]
     """The size of the segment in bits."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.ContainerSegmentRefEntryType
     _v1_2_type = xtce_1_2.ArgumentContainerSegmentRefEntryType
     _v1_3_type = xtce_1_3.ArgumentContainerSegmentRefEntryType
@@ -1287,6 +1315,8 @@ class StreamSegmentEntry(SequenceEntry):
     size_in_bits: Literal[-1] | Annotated[int, Field(ge=1)]
     """The size of the stream segment in bits."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.StreamSegmentEntryType
     _v1_2_type = xtce_1_2.StreamSegmentEntryType
     _v1_3_type = xtce_1_3.StreamSegmentEntryType
@@ -1355,6 +1385,8 @@ class ArgumentStreamSegmentEntry(ArgumentSequenceEntry):
     size_in_bits: Literal[-1] | Annotated[int, Field(ge=1)]
     """The size of the stream segment in bits."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.StreamSegmentEntryType
     _v1_2_type = xtce_1_2.ArgumentStreamSegmentEntryType
     _v1_3_type = xtce_1_3.ArgumentStreamSegmentEntryType
@@ -1419,6 +1451,8 @@ class IndirectParameterRefEntry(SequenceEntry):
 
     alias_name_space: str | None = None
     """The alias name space for this container entry."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.IndirectParameterRefEntryType
     _v1_2_type = xtce_1_2.IndirectParameterRefEntryType
@@ -1486,6 +1520,8 @@ class ArgumentIndirectParameterRefEntry(ArgumentSequenceEntry):
 
     alias_name_space: str | None = None
     """The alias name space for this container entry."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.IndirectParameterRefEntryType
     _v1_2_type = xtce_1_2.ArgumentIndirectParameterRefEntryType
@@ -1564,6 +1600,8 @@ class ArrayParameterRefEntry(SequenceEntry):
 
     last_entry: bool = False
     """Whether this is the last array entry (XTCE 1.1 only)."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.ArrayParameterRefEntryType
     _v1_2_type = xtce_1_2.ArrayParameterRefEntryType
@@ -1682,6 +1720,8 @@ class ArgumentArrayParameterRefEntry(ArgumentSequenceEntry):
     last_entry: bool = False
     """Indicates if this is the last entry for the array instance."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.CommandContainerEntryListType.ArrayParameterRefEntry
     _v1_2_type = xtce_1_2.ArgumentArrayParameterRefEntryType
     _v1_3_type = xtce_1_3.ArgumentArrayParameterRefEntryType
@@ -1787,6 +1827,8 @@ class ArgumentArgumentRefEntry(ArgumentSequenceEntry):
     )
     """A Unix-like path to an argument."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.CommandContainerEntryListType.ArgumentRefEntry
     _v1_2_type = xtce_1_2.ArgumentArgumentRefEntryType
     _v1_3_type = xtce_1_3.ArgumentArgumentRefEntryType
@@ -1857,6 +1899,8 @@ class ArgumentArrayArgumentRefEntry(ArgumentSequenceEntry):
 
     last_entry: bool = False
     """Indicates if this is the last entry for the array instance."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.CommandContainerEntryListType.ArrayArgumentRefEntry
     _v1_2_type = xtce_1_2.ArgumentArrayArgumentRefEntryType
@@ -1970,6 +2014,8 @@ class ArgumentFixedValueEntry(ArgumentSequenceEntry):
     size_in_bits: int
     """The size of the fixed value in bits."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.CommandContainerEntryListType.FixedValueEntry
     _v1_2_type = xtce_1_2.ArgumentFixedValueEntryType
     _v1_3_type = xtce_1_3.ArgumentFixedValueEntryType
@@ -2039,6 +2085,8 @@ class RestrictionCriteria(MatchCriteria):
     """Reference to the named container that must follow this container in the stream
     sequence.
     """
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.SequenceContainerType.BaseContainer.RestrictionCriteria
     _v1_2_type = xtce_1_2.RestrictionCriteriaType
@@ -2122,6 +2170,8 @@ class BaseContainer(XtceBaseModel):
         json_schema_extra={"pattern": NAME_REF_W_PATH},
     )
     """A Unix-like path to a container."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.SequenceContainerType.BaseContainer
     _v1_2_type = xtce_1_2.BaseContainerType
@@ -2233,6 +2283,8 @@ class ContainerBinaryDataEncoding(XtceBaseModel):
     """Algorithm used to transform the container binary data to binary
     representation.
     """
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.BinaryDataEncodingType
     _v1_2_type = xtce_1_2.BinaryDataEncodingType
@@ -2353,6 +2405,8 @@ class Container(NameDescriptionBase, ABC):
     """The binary encoding used for the container."""
 
     # TODO maybe consolidate RateInStream and RateInStreamWithStreamName into one model with optional stream_ref
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.ContainerType
     _v1_2_type = xtce_1_2.ContainerType
@@ -2515,6 +2569,8 @@ class SequenceContainer(Container):
 
     idle_pattern: XtceHexOrInt = 0x0
     """The idle pattern used in this sequence container."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.SequenceContainerType
     _v1_2_type = xtce_1_2.SequenceContainerType
@@ -2684,6 +2740,8 @@ class CommandContainer(Container):
 
     base_container: BaseContainer | None = None
     """Reference to the base container, if any."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.CommandContainerType
     _v1_2_type = xtce_1_2.CommandContainerType

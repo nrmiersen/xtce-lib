@@ -113,6 +113,8 @@ class Header(XtceBaseModel):
     project using it.
     """
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.HeaderType
     _v1_2_type = xtce_1_2.HeaderType
     _v1_3_type = xtce_1_3.HeaderType
@@ -276,6 +278,8 @@ class MessageRef(XtceBaseModel):
     )
     """A Unix-like path to a message."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.MessageRefType
     _v1_2_type = xtce_1_2.MessageRefType
     _v1_3_type = xtce_1_3.MessageRefType
@@ -346,6 +350,8 @@ class Service(NameDescriptionBase):
             raise ValueError(
                 "refs must contain only message or only container references"
             )
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.ServiceType
     _v1_2_type = xtce_1_2.ServiceType
@@ -587,6 +593,8 @@ class SpaceSystem(NameDescriptionBase):
         if isinstance(child, SpaceSystem):
             return scope / child.name
         return scope
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.SpaceSystem
     _v1_2_type = xtce_1_2.SpaceSystem

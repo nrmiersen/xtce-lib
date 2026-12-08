@@ -53,6 +53,8 @@ class Alias(XtceBaseModel):
 
     """
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.AliasSetType.Alias
     _v1_2_type = xtce_1_2.AliasType
     _v1_3_type = xtce_1_3.AliasType
@@ -157,6 +159,8 @@ class AncillaryData(XtceBaseModel):
     **XTCE versions:** `1.1`, `1.2`, `1.3`
 
     """
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.DescriptionType.AncillaryDataSet.AncillaryData
     _v1_2_type = xtce_1_2.AncillaryDataType
@@ -281,6 +285,8 @@ class DescriptionBase(XtceBaseModel, ABC):
     **XTCE versions:** `1.1`, `1.2`, `1.3`
 
     """
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.DescriptionType
     _v1_2_type = xtce_1_2.DescriptionType
@@ -417,6 +423,8 @@ class NameDescriptionBase(DescriptionBase, ABC):
 
     """
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.NameDescriptionType
     _v1_2_type = xtce_1_2.NameDescriptionType
     _v1_3_type = xtce_1_3.NameDescriptionType
@@ -470,6 +478,8 @@ class OptionalNameDescriptionBase(DescriptionBase, ABC):
     **XTCE versions:** `1.1`, `1.2`, `1.3`
 
     """
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.OptionalNameDescriptionType
     _v1_2_type = xtce_1_2.OptionalNameDescriptionType

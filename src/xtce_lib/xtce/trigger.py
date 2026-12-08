@@ -95,6 +95,8 @@ class OnParameterUpdateTrigger(BaseTrigger):
                 )
             )
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.TriggerSetType.OnParameterUpdateTrigger
     _v1_2_type = xtce_1_2.OnParameterUpdateTriggerType
     _v1_3_type = xtce_1_3.OnParameterUpdateTriggerType
@@ -206,6 +208,8 @@ class OnContainerUpdateTrigger(BaseTrigger):
                 )
             )
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.TriggerSetType.OnContainerUpdateTrigger
     _v1_2_type = xtce_1_2.OnContainerUpdateTriggerType
     _v1_3_type = xtce_1_3.OnContainerUpdateTriggerType
@@ -255,6 +259,8 @@ class OnPeriodicRateTrigger(BaseTrigger):
 
     fire_rate_sec: float = Field(..., ge=0)
     """The periodic rate in time in which this algorithm is triggered to evaluate."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.TriggerSetType.OnPeriodicRateTrigger
     _v1_2_type = xtce_1_2.OnPeriodicRateTriggerType
@@ -323,6 +329,8 @@ class TriggerSet(XtceBaseModel):
     Default is once per second. Setting to 0 means no limit.
 
     """
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.TriggerSetType
     _v1_2_type = xtce_1_2.TriggerSetType

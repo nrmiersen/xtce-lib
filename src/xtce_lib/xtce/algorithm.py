@@ -34,6 +34,8 @@ class Constant(XtceBaseModel):
     value: int | float | str | bool | bytes | datetime.timedelta | datetime.datetime
     """The value of the constant."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.InputAlgorithmType.InputSet.Constant
     _v1_2_type = xtce_1_2.ConstantType
     _v1_3_type = xtce_1_3.ConstantType
@@ -89,6 +91,8 @@ class AlgorithmText(XtceBaseModel):
     language: str = "pseudo"
     """The language of the algorithm code."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.SimpleAlgorithmType.AlgorithmText
     _v1_2_type = xtce_1_2.AlgorithmTextType
     _v1_3_type = xtce_1_3.AlgorithmTextType
@@ -143,6 +147,8 @@ class ExternalAlgorithm(XtceBaseModel):
 
     algorithm_location: str
     """The location of the external algorithm implementation."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.SimpleAlgorithmType.ExternalAlgorithmSet.ExternalAlgorithm
     _v1_2_type = xtce_1_2.ExternalAlgorithmType
@@ -203,6 +209,8 @@ class SimpleAlgorithm(NameDescriptionBase, ABC):
     multiple ground systems.
 
     """
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.SimpleAlgorithmType
     _v1_2_type = xtce_1_2.SimpleAlgorithmType
@@ -305,6 +313,8 @@ class InputAlgorithm(SimpleAlgorithm):
     inputs: list[InputParameterInstanceRef | Constant] = Field(default_factory=list)
     """The list of input parameters for the input algorithm."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.InputAlgorithmType
     _v1_2_type = xtce_1_2.InputAlgorithmType
     _v1_3_type = xtce_1_3.InputAlgorithmType
@@ -398,6 +408,8 @@ class ArgumentInputAlgorithm(SimpleAlgorithm):
         default_factory=list
     )
     """The list of input parameters or arguments for the input algorithm."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.InputAlgorithmType
     _v1_2_type = xtce_1_2.ArgumentInputAlgorithmType
@@ -526,6 +538,8 @@ class TriggeredMathOperation(MathOperation):
     )
     """A Unix-like path to the parameter to output the math operation to."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.MathAlgorithmType.MathOperation
     _v1_2_type = xtce_1_2.TriggeredMathOperationType
     _v1_3_type = xtce_1_3.TriggeredMathOperationType
@@ -646,6 +660,8 @@ class MathAlgorithm(NameDescriptionBase):
     math_operation: TriggeredMathOperation
     """The mathematical operation."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.MathAlgorithmType
     _v1_2_type = xtce_1_2.MathAlgorithmType
     _v1_3_type = xtce_1_3.MathAlgorithmType
@@ -692,6 +708,8 @@ class InputOutputAlgorithm(InputAlgorithm):
 
     thread: bool = False
     """Indicates whether the algorithm runs in its own thread."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.InputOutputAlgorithmType
     _v1_2_type = xtce_1_2.InputOutputAlgorithmType
@@ -800,6 +818,8 @@ class InputOutputTriggerAlgorithm(InputOutputAlgorithm):
     algorithm should be processed first.
 
     """
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.InputOutputTriggerAlgorithmType
     _v1_2_type = xtce_1_2.InputOutputTriggerAlgorithmType
@@ -925,6 +945,8 @@ class Checksum(XtceBaseModel):
     """A Unix-like path to the parameter that contains the value of this computed
     checksum or hash based on this container.
     """
+
+    # TODO semantic validation
 
     _v1_1_type = None
     _v1_2_type = xtce_1_2.ChecksumType
@@ -1052,6 +1074,8 @@ class CRC(XtceBaseModel):
     this container.
     """
 
+    # TODO semantic validation
+
     _v1_1_type = None
     _v1_2_type = xtce_1_2.Crctype
     _v1_3_type = xtce_1_3.Crctype
@@ -1162,6 +1186,8 @@ class XOR(XtceBaseModel):
     this container.
     """
 
+    # TODO semantic validation
+
     _v1_1_type = None
     _v1_2_type = None
     _v1_3_type = xtce_1_3.Xortype
@@ -1210,6 +1236,8 @@ class Parity(XtceBaseModel):
     """A Unix-like path to the parameter that contains the value of this parity based on
     this container.
     """
+
+    # TODO semantic validation
 
     _v1_1_type = None
     _v1_2_type = xtce_1_2.ParityType

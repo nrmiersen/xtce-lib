@@ -94,6 +94,8 @@ class Unit(XtceBaseModel):
     specification of the nature/property of the unit.
     """
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.UnitType
     _v1_2_type = xtce_1_2.UnitType
     _v1_3_type = xtce_1_3.UnitType
@@ -188,16 +190,18 @@ class ValueEnumeration(XtceBaseModel):
 
     """
 
+    # TODO semantic validation
+
+    _v1_1_type = xtce_1_1.ValueEnumerationType
+    _v1_2_type = xtce_1_2.ValueEnumerationType
+    _v1_3_type = xtce_1_3.ValueEnumerationType
+
     @model_validator(mode="after")
     def validate_range(self) -> Self:
         """Require the upper endpoint to be at least the enumeration value."""
         if self.max_value is not None and self.max_value < self.value:
             raise ValueError("max_value cannot be less than value")
         return self
-
-    _v1_1_type = xtce_1_1.ValueEnumerationType
-    _v1_2_type = xtce_1_2.ValueEnumerationType
-    _v1_3_type = xtce_1_3.ValueEnumerationType
 
     @classmethod
     def _from_v1_1_kwargs(cls, obj: xtce_1_1.ValueEnumerationType) -> dict[str, Any]:
@@ -303,6 +307,8 @@ class BaseData(NameDescriptionBase, ABC):
     """
 
     # TODO validate against circular derivations
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.BaseDataType
     _v1_2_type = xtce_1_2.BaseDataType
@@ -464,6 +470,8 @@ class ArgumentBaseData(NameDescriptionBase, ABC):
     """
 
     # TODO validate against circular derivations
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.BaseDataType
     _v1_2_type = xtce_1_2.ArgumentBaseDataType
@@ -631,6 +639,8 @@ class NumberFormat(XtceBaseModel):
     notation: FloatingPointNotation = FloatingPointNotation.NORMAL
     """Define the notation to use for floating point numbers."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.NumberToStringType.NumberFormat
     _v1_2_type = xtce_1_2.NumberFormatType
     _v1_3_type = xtce_1_3.NumberFormatType
@@ -772,6 +782,8 @@ class ToString(OptionalNameDescriptionBase):
     """
 
     # TODO add more details about what the enums represent
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.NumberToStringType
     _v1_2_type = xtce_1_2.ToStringType
@@ -939,6 +951,8 @@ class IntegerData(BaseData, ABC):
     signed: bool = True
     """Indicates whether the integer data type is signed."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.IntegerDataType
     _v1_2_type = xtce_1_2.IntegerDataType
     _v1_3_type = xtce_1_3.IntegerDataType
@@ -1080,6 +1094,8 @@ class ArgumentIntegerData(ArgumentBaseData, ABC):
     signed: bool = True
     """Indicates whether the integer data type is signed."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.IntegerDataType
     _v1_2_type = xtce_1_2.ArgumentIntegerDataType
     _v1_3_type = xtce_1_3.ArgumentIntegerDataType
@@ -1210,6 +1226,8 @@ class FloatData(BaseData, ABC):
     size_in_bits: Literal[32, 64, 128] = 32
     """The size of the float data type in bits."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.FloatDataType
     _v1_2_type = xtce_1_2.FloatDataType
     _v1_3_type = xtce_1_3.FloatDataType
@@ -1331,6 +1349,8 @@ class ArgumentFloatData(ArgumentBaseData, ABC):
     size_in_bits: Literal[32, 64, 128] = 32
     """The size of the float data type in bits."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.FloatDataType
     _v1_2_type = xtce_1_2.ArgumentFloatDataType
     _v1_3_type = xtce_1_3.ArgumentFloatDataType
@@ -1451,6 +1471,8 @@ class StringData(BaseData, ABC):
     # TODO maybe validate that restriction pattern is a valid regular expression
     # TODO maybe validate the initial value matches the pattern (may be hard if non-python pattern)
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.StringDataType
     _v1_2_type = xtce_1_2.StringDataType
     _v1_3_type = xtce_1_3.StringDataType
@@ -1564,6 +1586,8 @@ class ArgumentStringData(ArgumentBaseData, ABC):
     character_width: Literal[8, 16, 32] | None = None
     """The width of each character in bits."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.StringDataType
     _v1_2_type = xtce_1_2.ArgumentStringDataType
     _v1_3_type = xtce_1_3.ArgumentStringDataType
@@ -1668,6 +1692,8 @@ class BinaryData(BaseData, ABC):
     initial_value: bytes | None = None
     """The initial value of the binary data."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.BinaryDataType
     _v1_2_type = xtce_1_2.BinaryDataType
     _v1_3_type = xtce_1_3.BinaryDataType
@@ -1711,6 +1737,8 @@ class ArgumentBinaryData(ArgumentBaseData):
 
     initial_value: bytes | None = None
     """The initial value of the binary data."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.BinaryDataType
     _v1_2_type = xtce_1_2.ArgumentBinaryDataType
@@ -1761,6 +1789,8 @@ class BooleanData(BaseData, ABC):
 
     zero_string_value: str = "False"
     """The string representation of the boolean value False."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.BooleanDataType
     _v1_2_type = xtce_1_2.BooleanDataType
@@ -1824,6 +1854,8 @@ class ArgumentBooleanData(ArgumentBaseData, ABC):
     zero_string_value: str = "False"
     """The string representation of the argument boolean value False."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.BooleanDataType
     _v1_2_type = xtce_1_2.ArgumentBooleanDataType
     _v1_3_type = xtce_1_3.ArgumentBooleanDataType
@@ -1882,6 +1914,8 @@ class EnumeratedData(BaseData, ABC):
 
     initial_value: str | None = None
     """The initial value of the enumerated data type."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.EnumeratedDataType
     _v1_2_type = xtce_1_2.EnumeratedDataType
@@ -1959,6 +1993,8 @@ class ArgumentEnumeratedData(ArgumentBaseData, ABC):
 
     initial_value: str | None = None
     """The initial value of the enumerated data type."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.EnumeratedDataType
     _v1_2_type = xtce_1_2.ArgumentEnumeratedDataType
@@ -2067,6 +2103,8 @@ class ArrayData(NameDescriptionBase, ABC):
 
     # TODO validate that the initial value contents match the array type
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.ArrayDataTypeType
     _v1_2_type = xtce_1_2.ArrayDataTypeType
     _v1_3_type = xtce_1_3.ArrayDataTypeType
@@ -2159,6 +2197,8 @@ class Member(NameDescriptionBase):
     the type of the aggregate member.
 
     """
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.AggregateDataType.MemberList.Member
     _v1_2_type = xtce_1_2.MemberType
@@ -2284,6 +2324,8 @@ class AggregateData(NameDescriptionBase, ABC):
 
     """
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.AggregateDataType
     _v1_2_type = xtce_1_2.AggregateDataType
     _v1_3_type = xtce_1_3.AggregateDataType
@@ -2389,6 +2431,8 @@ class BaseTimeData(NameDescriptionBase, ABC):
         json_schema_extra={"pattern": NAME_REF_W_PATH},
     )
     """A Unix-like path to the data type that defines the base time data type."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.BaseTimeDataType
     _v1_2_type = xtce_1_2.BaseTimeDataType
@@ -2500,6 +2544,8 @@ class ArgumentBaseTimeData(NameDescriptionBase, ABC):
     )
     """A Unix-like path to the data type that defines the base time data type."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.BaseTimeDataType
     _v1_2_type = xtce_1_2.ArgumentBaseTimeDataType
     _v1_3_type = xtce_1_3.ArgumentBaseTimeDataType
@@ -2602,6 +2648,8 @@ class RelativeTimeData(BaseTimeData, ABC):
     initial_value: datetime.timedelta | None = None
     """The initial value of the relative time data type."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.RelativeTimeDataType
     _v1_2_type = xtce_1_2.RelativeTimeDataType
     _v1_3_type = xtce_1_3.RelativeTimeDataType
@@ -2671,6 +2719,8 @@ class ArgumentRelativeTimeData(ArgumentBaseTimeData, ABC):
     """The initial value of the relative time data type."""
 
     # XTCE 1.1 has no ArgumentRelativeTimeDataType, so this casts to RelativeTimeDataType
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.RelativeTimeDataType
     _v1_2_type = xtce_1_2.ArgumentRelativeTimeDataType
     _v1_3_type = xtce_1_3.ArgumentRelativeTimeDataType
@@ -2743,6 +2793,8 @@ class AbsoluteTimeData(BaseTimeData, ABC):
     initial_value: datetime.datetime | None = None
     """The initial value of the absolute time data type."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.AbsoluteTimeDataType
     _v1_2_type = xtce_1_2.AbsoluteTimeDataType
     _v1_3_type = xtce_1_3.AbsoluteTimeDataType
@@ -2806,6 +2858,8 @@ class ArgumentAbsoluteTimeData(ArgumentBaseTimeData, ABC):
     """The initial value of the absolute time data type."""
 
     # XTCE 1.1 has no ArgumentAbsoluteTimeDataType, so this casts to AbsoluteTimeDataType
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.AbsoluteTimeDataType
     _v1_2_type = xtce_1_2.ArgumentAbsoluteTimeDataType
     _v1_3_type = xtce_1_3.ArgumentAbsoluteTimeDataType

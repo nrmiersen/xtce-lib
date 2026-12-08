@@ -108,15 +108,17 @@ class Dimension(XtceBaseModel):
 
     """
 
+    # TODO semantic validation
+
+    _v1_1_type = xtce_1_1.ArrayParameterRefEntryType.DimensionList.Dimension
+    _v1_2_type = xtce_1_2.DimensionType
+    _v1_3_type = xtce_1_3.DimensionType
+
     @model_validator(mode="after")
     def _validate_indices(self) -> Self:
         """Validate that the start index is less than or equal to the end index."""
         _validate_dimension_indices(self.start_index, self.end_index)
         return self
-
-    _v1_1_type = xtce_1_1.ArrayParameterRefEntryType.DimensionList.Dimension
-    _v1_2_type = xtce_1_2.DimensionType
-    _v1_3_type = xtce_1_3.DimensionType
 
     @classmethod
     def _from_v1_1_kwargs(
@@ -183,15 +185,17 @@ class ArgumentDimension(XtceBaseModel):
 
     """
 
+    # TODO semantic validation
+
+    _v1_1_type = xtce_1_1.ArrayParameterRefEntryType.DimensionList.Dimension
+    _v1_2_type = xtce_1_2.ArgumentDimensionType
+    _v1_3_type = xtce_1_3.ArgumentDimensionType
+
     @model_validator(mode="after")
     def validate_indices(self) -> Self:
         """Validate that the start index is less than or equal to the end index."""
         _validate_dimension_indices(self.start_index, self.end_index)
         return self
-
-    _v1_1_type = xtce_1_1.ArrayParameterRefEntryType.DimensionList.Dimension
-    _v1_2_type = xtce_1_2.ArgumentDimensionType
-    _v1_3_type = xtce_1_3.ArgumentDimensionType
 
     @classmethod
     def _from_v1_1_kwargs(

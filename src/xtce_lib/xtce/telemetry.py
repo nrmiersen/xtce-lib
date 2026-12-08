@@ -49,6 +49,8 @@ class Message(NameDescriptionBase):
     container_ref: ContainerRef
     """Reference to the container associated with the message."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.TelemetryMetaDataType.MessageSet.Message
     _v1_2_type = xtce_1_2.MessageType
     _v1_3_type = xtce_1_3.MessageType
@@ -107,6 +109,8 @@ class MessageSet(OptionalNameDescriptionBase):
 
     messages: list[Message] = Field(default_factory=list)
     """A list of telemetry messages."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.TelemetryMetaDataType.MessageSet
     _v1_2_type = xtce_1_2.MessageSetType
@@ -240,6 +244,8 @@ class TelemetryMetadata(XtceBaseModel):
         default_factory=list,
     )
     """A list of algorithms."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.TelemetryMetaDataType
     _v1_2_type = xtce_1_2.TelemetryMetaDataType

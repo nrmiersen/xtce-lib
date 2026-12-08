@@ -93,6 +93,8 @@ class CustomStream(PcmStream):
     decoded_stream_ref: StreamRef
     """A Unix-like path to a decoded stream."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.CustomStreamType
     _v1_2_type = xtce_1_2.CustomStreamType
     _v1_3_type = xtce_1_3.CustomStreamType
@@ -165,6 +167,8 @@ class FrameStream(PcmStream):
 
     stream_ref: StreamRef | None = None
     """An optional reference to a connecting stream."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.FrameStreamType
     _v1_2_type = xtce_1_2.FrameStreamType
@@ -249,6 +253,8 @@ class AutoInvert(XtceBaseModel):
 
     bad_frames_to_auto_invert: int = Field(default=1024, ge=1)
     """The number of bad frames to encounter before auto-invert is triggered."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.SyncStrategyType.AutoInvert
     _v1_2_type = xtce_1_2.AutoInvertType
@@ -439,6 +445,8 @@ class SyncPattern(XtceBaseModel):
     pattern_length_in_bits: int = Field(..., ge=1)
     """The length of the sync pattern in bits."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.FixedFrameStreamType.SyncStrategy.SyncPattern
     _v1_2_type = xtce_1_2.SyncPatternType
     _v1_3_type = xtce_1_3.SyncPatternType
@@ -521,6 +529,8 @@ class FixedFrameSyncStrategy(SyncStrategy):
     sync_pattern: SyncPattern
     """The synchronization pattern used for fixed frame synchronization."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.FixedFrameStreamType.SyncStrategy
     _v1_2_type = xtce_1_2.FixedFrameSyncStrategyType
     _v1_3_type = xtce_1_3.FixedFrameSyncStrategyType
@@ -581,6 +591,8 @@ class FixedFrameStream(FrameStream):
     frame_length_bits: int
     """The length of each frame in bits."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.FixedFrameStreamType
     _v1_2_type = xtce_1_2.FixedFrameStreamType
     _v1_3_type = xtce_1_3.FixedFrameStreamType
@@ -640,6 +652,8 @@ class Flag(XtceBaseModel):
     flag_bit_type: FlagBit = Field(default=FlagBit.ONES)
     """The type of bits used in the flag."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.VariableFrameStreamType.SyncStrategy.Flag
     _v1_2_type = xtce_1_2.FlagType
     _v1_3_type = xtce_1_3.FlagType
@@ -690,6 +704,8 @@ class VariableFrameSyncStrategy(SyncStrategy):
     """Define a variable frame synchronization strategy."""
 
     flag: Flag
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.VariableFrameStreamType.SyncStrategy
     _v1_2_type = xtce_1_2.VariableFrameSyncStrategyType
@@ -746,6 +762,8 @@ class VariableFrameStream(FrameStream):
     """The strategy used to identify the start of variable-length frames within the
     stream.
     """
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.VariableFrameStreamType
     _v1_2_type = xtce_1_2.VariableFrameStreamType
@@ -806,6 +824,8 @@ class RateInStream(XtceBaseModel):
 
     maximum_value: float | None = None
     """The maximum expected rate of appearance."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.RateInStreamType
     _v1_2_type = xtce_1_2.RateInStreamType
@@ -872,6 +892,8 @@ class RateInStreamWithStreamName(RateInStream):
         )
     )
     """A Unix-like path to the stream in which this rate applies."""
+
+    # TODO semantic validation
 
     _v1_1_type = None
     _v1_2_type = xtce_1_2.RateInStreamWithStreamNameType

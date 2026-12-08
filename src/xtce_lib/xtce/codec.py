@@ -279,6 +279,8 @@ class DynamicValue(XtceBaseModel):
     linear_adjustment: LinearAdjustment | None = None
     """An optional linear adjustment applied to the referenced parameter value."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.IntegerValueType.DynamicValue
     _v1_2_type = xtce_1_2.DynamicValueType
     _v1_3_type = xtce_1_3.DynamicValueType
@@ -355,6 +357,8 @@ class ArgumentDynamicValue(XtceBaseModel):
     """An optional linear adjustment applied to the referenced argument or parameter
     value.
     """
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.IntegerValueType.DynamicValue
     _v1_2_type = xtce_1_2.ArgumentDynamicValueType
@@ -445,6 +449,8 @@ class LeadingSize(XtceBaseModel):
     size_in_bits: int = Field(default=16, ge=1)
     """The size of the leading size field in bits."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.StringDataEncodingType.SizeInBits.LeadingSize
     _v1_2_type = xtce_1_2.LeadingSizeType
     _v1_3_type = xtce_1_3.LeadingSizeType
@@ -531,6 +537,8 @@ class DataEncoding(XtceBaseModel, ABC):
     """
 
     # TODO probably need a field validator to make sure byte order list has no negatives
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.DataEncodingType
     _v1_2_type = xtce_1_2.DataEncodingType
@@ -786,6 +794,8 @@ class IntegerDataEncoding(DataEncoding):
     # TODO validate size in bits is valid for encoding type
     # TODO maybe require default calibrator if context calibrators are provided?
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.IntegerDataEncodingType
     _v1_2_type = xtce_1_2.IntegerDataEncodingType
     _v1_3_type = xtce_1_3.IntegerDataEncodingType
@@ -962,6 +972,8 @@ class FloatDataEncoding(DataEncoding):
     """
 
     # TODO validate size in bits is valid for encoding type
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.FloatDataEncodingType
     _v1_2_type = xtce_1_2.FloatDataEncodingType
@@ -1169,6 +1181,8 @@ class StringDataEncoding(DataEncoding):
     """The raw encoding of the string value."""
 
     # TODO validate size in bits is valid for encoding type
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.StringDataEncodingType
     _v1_2_type = xtce_1_2.StringDataEncodingType
@@ -1496,6 +1510,8 @@ class ArgumentStringDataEncoding(DataEncoding):
 
     # TODO validate size in bits is valid for encoding type
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.StringDataEncodingType
     _v1_2_type = xtce_1_2.ArgumentStringDataEncodingType
     _v1_3_type = xtce_1_3.ArgumentStringDataEncodingType
@@ -1788,6 +1804,8 @@ class BinaryDataEncoding(DataEncoding):
     to_binary_transform_algorithm: InputAlgorithm | None = None
     """Used to convert to binary data from an application data type."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.BinaryDataEncodingType
     _v1_2_type = xtce_1_2.BinaryDataEncodingType
     _v1_3_type = xtce_1_3.BinaryDataEncodingType
@@ -1909,6 +1927,8 @@ class ArgumentBinaryDataEncoding(DataEncoding):
 
     to_binary_transform_algorithm: ArgumentInputAlgorithm | None = None
     """Used to convert to binary data from an application data type."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.BinaryDataEncodingType
     _v1_2_type = xtce_1_2.ArgumentBinaryDataEncodingType
@@ -2037,6 +2057,8 @@ class TimeEncoding(XtceBaseModel):
     units: TimeUnits = TimeUnits.SECONDS
     scale: float = 1.0
     offset: float = 0.0
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.BaseTimeDataType.Encoding
     _v1_2_type = xtce_1_2.EncodingType

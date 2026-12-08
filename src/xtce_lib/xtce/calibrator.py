@@ -70,6 +70,8 @@ class BaseCalibrator(XtceBaseModel, ABC):
 
     """
 
+    # TODO semantic validation
+
     _v1_1_type = None
     _v1_2_type = xtce_1_2.BaseCalibratorType
     _v1_3_type = xtce_1_3.BaseCalibratorType
@@ -163,6 +165,8 @@ class MathOperationCalibrator(BaseCalibrator):
         ValueOperand | ThisParameterOperand | MathOperator | ParameterInstanceRef
     ] = Field(default_factory=list)
     """The sequence of operands and operators for the math operation."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.MathOperationType
     _v1_2_type = xtce_1_2.MathOperationCalibratorType
@@ -328,6 +332,8 @@ class ArgumentMathOperation(XtceBaseModel):
         | ParameterInstanceRef
         | ArgumentInstanceRef
     ] = Field(default_factory=list)
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.MathOperationType
     _v1_2_type = xtce_1_2.MathOperationType
@@ -544,6 +550,8 @@ class SplinePoint(XtceBaseModel):
     calibrated: float
     """The calibrated value corresponding to the raw encoded value."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.SplinePointType
     _v1_2_type = xtce_1_2.SplinePointType
     _v1_3_type = xtce_1_3.SplinePointType
@@ -620,6 +628,8 @@ class SplineCalibrator(BaseCalibrator):
     extrapolate: bool = False
     """Whether to allow extrapolation beyond the defined spline points."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.CalibratorType.SplineCalibrator
     _v1_2_type = xtce_1_2.SplineCalibratorType
     _v1_3_type = xtce_1_3.SplineCalibratorType
@@ -687,6 +697,8 @@ class Term(XtceBaseModel):
     exponent: int = Field(..., ge=0)
     """The exponent of the term."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.PolynomialType.Term
     _v1_2_type = xtce_1_2.TermType
     _v1_3_type = xtce_1_3.TermType
@@ -745,6 +757,8 @@ class PolynomialCalibrator(BaseCalibrator):
     Generally only up to second order powers are reflexive.
 
     """
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.PolynomialType
     _v1_2_type = xtce_1_2.PolynomialCalibratorType
@@ -810,6 +824,8 @@ class Calibrator(BaseCalibrator):
 
     calibrator_type: SplineCalibrator | PolynomialCalibrator | MathOperationCalibrator
     """The specific calibrator instance used for this generic calibrator."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.CalibratorType
     _v1_2_type = xtce_1_2.CalibratorType
@@ -927,6 +943,8 @@ class ContextCalibrator(XtceBaseModel):
     calibrator: Calibrator
     """The calibrator to apply when the context match is true."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.ContextCalibratorType
     _v1_2_type = xtce_1_2.ContextCalibratorType
     _v1_3_type = xtce_1_3.ContextCalibratorType
@@ -991,6 +1009,8 @@ class LinearAdjustment(XtceBaseModel):
 
     intercept: float = 0.0
     """The intercept of the linear adjustment."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.DecimalValueType.DynamicValue.LinearAdjustment
     _v1_2_type = xtce_1_2.LinearAdjustmentType

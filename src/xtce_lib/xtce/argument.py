@@ -34,6 +34,8 @@ class IntegerArgument(ArgumentIntegerData):
 
     """
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.ArgumentTypeSetType.IntegerArgumentType
     _v1_2_type = xtce_1_2.IntegerArgumentType
     _v1_3_type = xtce_1_3.IntegerArgumentType
@@ -108,6 +110,8 @@ class FloatArgument(ArgumentFloatData):
 
     """
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.ArgumentTypeSetType.FloatArgumentType
     _v1_2_type = xtce_1_2.FloatArgumentType
     _v1_3_type = xtce_1_3.FloatArgumentType
@@ -175,6 +179,8 @@ class FloatArgument(ArgumentFloatData):
 class StringArgument(ArgumentStringData):
     """Define a string argument."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.StringDataType
     _v1_2_type = xtce_1_2.StringArgumentType
     _v1_3_type = xtce_1_3.StringArgumentType
@@ -209,6 +215,8 @@ class StringArgument(ArgumentStringData):
 
 class BinaryArgument(ArgumentBinaryData):
     """Define a binary argument."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.BinaryDataType
     _v1_2_type = xtce_1_2.BinaryArgumentType
@@ -245,6 +253,8 @@ class BinaryArgument(ArgumentBinaryData):
 class BooleanArgument(ArgumentBooleanData):
     """Define a boolean argument."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.BooleanDataType
     _v1_2_type = xtce_1_2.BooleanArgumentType
     _v1_3_type = xtce_1_3.BooleanArgumentType
@@ -279,6 +289,8 @@ class BooleanArgument(ArgumentBooleanData):
 
 class EnumeratedArgument(ArgumentEnumeratedData):
     """Define an enumerated argument."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.EnumeratedDataType
     _v1_2_type = xtce_1_2.EnumeratedArgumentType
@@ -323,6 +335,8 @@ class ArrayArgument(ArrayData):
     only the dimension count and applies the downgrade policy.
 
     """
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.ArrayDataTypeType
     _v1_2_type = xtce_1_2.ArrayArgumentType
@@ -400,6 +414,8 @@ class ArrayArgument(ArrayData):
 class AggregateArgument(AggregateData):
     """Define an aggregate argument."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.AggregateDataType
     _v1_2_type = xtce_1_2.AggregateArgumentType
     _v1_3_type = xtce_1_3.AggregateArgumentType
@@ -434,6 +450,8 @@ class AggregateArgument(AggregateData):
 
 class RelativeTimeArgument(ArgumentRelativeTimeData):
     """Define a relative time argument."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.RelativeTimeDataType
     _v1_2_type = xtce_1_2.ArgumentRelativeTimeDataType
@@ -473,6 +491,8 @@ class RelativeTimeArgument(ArgumentRelativeTimeData):
 
 class AbsoluteTimeArgument(ArgumentAbsoluteTimeData):
     """Define an absolute time argument."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.AbsoluteTimeDataType
     _v1_2_type = xtce_1_2.ArgumentAbsoluteTimeDataType

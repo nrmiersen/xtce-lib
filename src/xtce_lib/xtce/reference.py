@@ -87,6 +87,8 @@ class ParameterRef(XtceBaseModel):
                 )
             )
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.ParameterRefType
     _v1_2_type = xtce_1_2.ParameterRefType
     _v1_3_type = xtce_1_3.ParameterRefType
@@ -179,6 +181,8 @@ class OutputParameterRef(ParameterRef):
                 )
             )
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.InputOutputAlgorithmType.OutputSet.OutputParameterRef
     _v1_2_type = xtce_1_2.OutputParameterRefType
     _v1_3_type = xtce_1_3.OutputParameterRefType
@@ -257,6 +261,8 @@ class ParameterInstanceRef(ParameterRef):
 
         """
         # TODO need parameter type classes to be defined before semantic validation can be implemented
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.ParameterInstanceRefType
     _v1_2_type = xtce_1_2.ParameterInstanceRefType
@@ -341,6 +347,8 @@ class ArgumentInstanceRef(XtceBaseModel):
         # TODO maybe need to pass in metacommand or argument list
         # TODO need argument type classes to be defined before semantic validation can be implemented
 
+    # TODO semantic validation
+
     _v1_1_type = None
     _v1_2_type = xtce_1_2.ArgumentInstanceRefType
     _v1_3_type = xtce_1_3.ArgumentInstanceRefType
@@ -399,6 +407,8 @@ class InputParameterInstanceRef(ParameterInstanceRef):
         """
         super()._validate_semantics(report, registry, scope)
         # TODO need parameter type classes to be defined before semantic validation can be implemented
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.InputAlgorithmType.InputSet.ParameterInstanceRef
     _v1_2_type = xtce_1_2.InputParameterInstanceRefType
@@ -506,6 +516,8 @@ class ContainerRef(XtceBaseModel):
                 )
             )
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.ContainerRefType
     _v1_2_type = xtce_1_2.ContainerRefType
     _v1_3_type = xtce_1_3.ContainerRefType
@@ -600,6 +612,8 @@ class ServiceRef(XtceBaseModel):
                     f"object from scope '{scope}'",
                 )
             )
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.ServiceRefType
     _v1_2_type = xtce_1_2.ServiceRefType
@@ -699,6 +713,8 @@ class StreamRef(XtceBaseModel):
                     f"object from scope '{scope}'",
                 )
             )
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.StreamRefType
     _v1_2_type = xtce_1_2.StreamRefType

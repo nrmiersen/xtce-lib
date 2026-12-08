@@ -35,6 +35,8 @@ class Comparison(ParameterInstanceRef):
     value: int | float | str | bool | bytes | datetime.timedelta | datetime.datetime
     """The value to compare the parameter instance against."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.ComparisonType
     _v1_2_type = xtce_1_2.ComparisonType
     _v1_3_type = xtce_1_3.ComparisonType
@@ -114,6 +116,8 @@ class ArgumentComparison(XtceBaseModel):
 
     value: int | float | str | bool | bytes | datetime.timedelta | datetime.datetime
     """The value to compare the parameter or argument instance against."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.ComparisonType
     _v1_2_type = xtce_1_2.ArgumentComparisonType
@@ -222,6 +226,8 @@ class ComparisonCheck(BaseComparison):
     Can be either a parameter instance reference or a literal value.
 
     """
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.ComparisonCheckType
     _v1_2_type = xtce_1_2.ComparisonCheckType
@@ -431,6 +437,8 @@ class ArgumentComparisonCheck(BaseComparison):
 
     """
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.ComparisonCheckType
     _v1_2_type = xtce_1_2.ArgumentComparisonCheckType
     _v1_3_type = xtce_1_3.ArgumentComparisonCheckType
@@ -632,6 +640,8 @@ class AndedConditions(BaseConditions):
     conditions: list[ComparisonCheck | OredConditions] = Field(min_length=2)
     """The list of conditions that are ANDed together."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.AndedConditionsType
     _v1_2_type = xtce_1_2.AndedConditionsType
     _v1_3_type = xtce_1_3.AndedConditionsType
@@ -692,6 +702,8 @@ class ArgumentAndedConditions(BaseConditions):
         min_length=2
     )
     """The list of conditions that are ANDed together."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.AndedConditionsType
     _v1_2_type = xtce_1_2.ArgumentAndedConditionsType
@@ -756,6 +768,8 @@ class OredConditions(BaseConditions):
     conditions: list[ComparisonCheck | AndedConditions] = Field(min_length=2)
     """The list of conditions that are ORed together."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.OredConditionsType
     _v1_2_type = xtce_1_2.OredConditionsType
     _v1_3_type = xtce_1_3.OredConditionsType
@@ -816,6 +830,8 @@ class ArgumentOredConditions(BaseConditions):
         min_length=2
     )
     """The list of argument conditions that are ORed together."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.OredConditionsType
     _v1_2_type = xtce_1_2.ArgumentOredConditionsType
@@ -880,6 +896,8 @@ class BooleanExpression(XtceBaseModel):
     comparison: ComparisonCheck | AndedConditions | OredConditions
     """The boolean expression representing the condition."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.BooleanExpressionType
     _v1_2_type = xtce_1_2.BooleanExpressionType
     _v1_3_type = xtce_1_3.BooleanExpressionType
@@ -942,6 +960,8 @@ class ArgumentBooleanExpression(XtceBaseModel):
     comparison: (
         ArgumentComparisonCheck | ArgumentAndedConditions | ArgumentOredConditions
     )
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.BooleanExpressionType
     _v1_2_type = xtce_1_2.ArgumentBooleanExpressionType
@@ -1013,6 +1033,8 @@ class MatchCriteria(XtceBaseModel):
         | InputAlgorithm
     )
     """The criteria used to match a particular condition."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.MatchCriteriaType
     _v1_2_type = xtce_1_2.MatchCriteriaType
@@ -1111,6 +1133,8 @@ class ArgumentMatchCriteria(XtceBaseModel):
     )
     """The criteria used to match a particular condition."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.MatchCriteriaType
     _v1_2_type = xtce_1_2.ArgumentMatchCriteriaType
     _v1_3_type = xtce_1_3.ArgumentMatchCriteriaType
@@ -1204,6 +1228,8 @@ class ArgumentMatchCriteria(XtceBaseModel):
 class ContextMatch(MatchCriteria):
     """Define match criteria for context-based selection."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.MatchCriteriaType
     _v1_2_type = xtce_1_2.ContextMatchType
     _v1_3_type = xtce_1_3.ContextMatchType
@@ -1235,6 +1261,8 @@ class DiscreteLookup(MatchCriteria):
 
     value: int
     """The value to use when the lookup conditions are true."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.IntegerValueType.DiscreteLookupList.DiscreteLookup
     _v1_2_type = xtce_1_2.DiscreteLookupType
@@ -1280,6 +1308,8 @@ class ArgumentDiscreteLookup(ArgumentMatchCriteria):
     """Define one argument discrete lookup mapping to an integer."""
 
     value: int
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.IntegerValueType.DiscreteLookupList.DiscreteLookup
     _v1_2_type = xtce_1_2.ArgumentDiscreteLookupType
@@ -1344,6 +1374,8 @@ class DiscreteLookupList(XtceBaseModel):
     Applicable since: XTCE 1.3
 
     """
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.IntegerValueType.DiscreteLookupList
     _v1_2_type = xtce_1_2.DiscreteLookupListType
@@ -1426,6 +1458,8 @@ class ArgumentDiscreteLookupList(XtceBaseModel):
     """In the event that no lookup condition evaluates to true, then this value will be
     used.
     """
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.IntegerValueType.DiscreteLookupList
     _v1_2_type = xtce_1_2.ArgumentDiscreteLookupListType

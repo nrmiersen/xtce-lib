@@ -34,6 +34,8 @@ class ParameterValueChange(XtceBaseModel):
     change: float
     """The change in value for the parameter required to satisfy the verifier."""
 
+    # TODO semantic validation
+
     _v1_1_type = None
     _v1_2_type = xtce_1_2.ParameterValueChangeType
     _v1_3_type = xtce_1_3.ParameterValueChangeType
@@ -86,6 +88,8 @@ class CheckWindow(XtceBaseModel):
         TimeWindowIsRelativeTo.TIME_LAST_VERIFIER_PASSED
     )
     """Specifies what the start and stop times are relative to."""
+
+    # TODO semantic validation
 
     _v1_1_type = None
     _v1_2_type = xtce_1_2.CheckWindowType
@@ -156,6 +160,8 @@ class CheckWindowAlgorithms(XtceBaseModel):
     start_time: InputAlgorithm
     stop_time: InputAlgorithm
 
+    # TODO semantic validation
+
     _v1_1_type = None
     _v1_2_type = xtce_1_2.CheckWindowAlgorithmsType
     _v1_3_type = xtce_1_3.CheckWindowAlgorithmsType
@@ -219,6 +225,8 @@ class CommandVerifier(OptionalNameDescriptionBase, ABC):
 
     """
 
+    # TODO semantic validation
+
     _v1_1_type = None
     _v1_2_type = xtce_1_2.CommandVerifierType
     _v1_3_type = xtce_1_3.CommandVerifierType
@@ -249,9 +257,7 @@ class CommandVerifier(OptionalNameDescriptionBase, ABC):
             case xtce_1_2.CheckWindowType():
                 kwargs["check_window"] = CheckWindow._from_v1_2(obj.choice_1)
             case xtce_1_2.CheckWindowAlgorithmsType():
-                kwargs["check_window"] = CheckWindowAlgorithms._from_v1_2(
-                    obj.choice_1
-                )
+                kwargs["check_window"] = CheckWindowAlgorithms._from_v1_2(obj.choice_1)
             case None:
                 raise ValueError("invalid XTCE XML: check_window choice is None")
             case _:
@@ -286,9 +292,7 @@ class CommandVerifier(OptionalNameDescriptionBase, ABC):
             case xtce_1_3.CheckWindowType():
                 kwargs["check_window"] = CheckWindow._from_v1_3(obj.choice_1)
             case xtce_1_3.CheckWindowAlgorithmsType():
-                kwargs["check_window"] = CheckWindowAlgorithms._from_v1_3(
-                    obj.choice_1
-                )
+                kwargs["check_window"] = CheckWindowAlgorithms._from_v1_3(obj.choice_1)
             case None:
                 raise ValueError("invalid XTCE XML: check_window choice is None")
             case _:
@@ -615,6 +619,8 @@ class VerifierSet(XtceBaseModel):
     """A verifier that indicates the command has failed to be executed by the
     spacecraft.
     """
+
+    # TODO semantic validation
 
     _v1_1_type = None
     _v1_2_type = xtce_1_2.VerifierSetType

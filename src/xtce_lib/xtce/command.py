@@ -120,6 +120,8 @@ class Argument(NameDescriptionBase):
 
     """
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.MetaCommandType.ArgumentList.Argument
     _v1_2_type = xtce_1_2.ArgumentType
     _v1_3_type = xtce_1_3.ArgumentType
@@ -241,6 +243,8 @@ class ArgumentAssignment(XtceBaseModel):
 
     # TODO validate type of value, validate ranges, validate enumerations
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.MetaCommandType.BaseMetaCommand.ArgumentAssignmentList.ArgumentAssignment
     _v1_2_type = xtce_1_2.ArgumentAssignmentType
     _v1_3_type = xtce_1_3.ArgumentAssignmentType
@@ -314,6 +318,8 @@ class BaseMetaCommand(XtceBaseModel):
         json_schema_extra={"pattern": NAME_REF_W_PATH},
     )
     """A Unix-like path to a meta command."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.MetaCommandType.BaseMetaCommand
     _v1_2_type = xtce_1_2.BaseMetaCommandType
@@ -408,6 +414,8 @@ class TransmissionConstraint(MatchCriteria):
 
     suspendable: bool = False
     """Indicates whether the transmission of the meta command can be suspended."""
+
+    # TODO semantic validation
 
     _v1_1_type = (
         xtce_1_1.MetaCommandType.TransmissionConstraintList.TransmissionConstraint
@@ -545,6 +553,8 @@ class Significance(XtceBaseModel):
     consequence_level: ConsequenceLevel = ConsequenceLevel.NORMAL
     """Indicate the level of consequence associated with the warning."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.SignificanceType
     _v1_2_type = xtce_1_2.SignificanceType
     _v1_3_type = xtce_1_3.SignificanceType
@@ -655,6 +665,8 @@ class ContextSignificance(XtceBaseModel):
     significance: Significance
     """The significance of this meta command."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.MetaCommandType.ContextSignificanceList.ContextSignificance
     _v1_2_type = xtce_1_2.ContextSignificanceType
     _v1_3_type = xtce_1_3.ContextSignificanceType
@@ -730,6 +742,8 @@ class Interlock(XtceBaseModel):
 
     suspendable: bool = False
     """Indicates whether the interlock can be suspended."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.MetaCommandType.Interlock
     _v1_2_type = xtce_1_2.InterlockType
@@ -862,6 +876,8 @@ class ParameterToSet(ParameterRef):
     set_on_verification: VerifierType = VerifierType.COMPLETE
     """The verification stage at which the parameter should be set."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.MetaCommandType.ParameterToSetList.ParameterToSet
     _v1_2_type = xtce_1_2.ParameterToSetType
     _v1_3_type = xtce_1_3.ParameterToSetType
@@ -958,6 +974,8 @@ class ParameterToSuspendAlarmsOn(ParameterRef):
 
     verifier_to_trigger_on: VerifierType = VerifierType.RELEASE
     """The verifier that triggers the suspension of alarms on this parameter."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.MetaCommandType.ParametersToSuspendAlarmsOnSet.ParameterToSuspendAlarmsOn
     _v1_2_type = xtce_1_2.ParameterToSuspendAlarmsOnType
@@ -1064,6 +1082,8 @@ class MetaCommand(NameDescriptionBase):
 
     abstract: bool = False
     """Indicates whether this command is abstract."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.MetaCommandType
     _v1_2_type = xtce_1_2.MetaCommandType
@@ -1466,6 +1486,8 @@ class MetaCommandRef(XtceBaseModel):
     )
     """A Unix-like path to a meta command."""
 
+    # TODO semantic validation
+
     _v1_1_type = str
     _v1_2_type = str
     _v1_3_type = str
@@ -1489,6 +1511,8 @@ class MetaCommandStep(XtceBaseModel):
         json_schema_extra={"pattern": NAME_REF_W_PATH},
     )
     """A Unix-like path to a meta command."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.CommandMetaDataType.MetaCommandSet.BlockMetaCommand.MetaCommandStepList.MetaCommandStep
     _v1_2_type = xtce_1_2.MetaCommandStepType
@@ -1595,6 +1619,8 @@ class BlockMetaCommand(NameDescriptionBase):
     """
 
     # TODO verify arguments are fully specified
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.CommandMetaDataType.MetaCommandSet.BlockMetaCommand
     _v1_2_type = xtce_1_2.BlockMetaCommandType
@@ -1743,6 +1769,8 @@ class CommandMetadata(XtceBaseModel):
         default_factory=list,
     )
     """Contains an unordered set of algorithms."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.CommandMetaDataType
     _v1_2_type = xtce_1_2.CommandMetaDataType

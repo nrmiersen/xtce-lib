@@ -31,6 +31,12 @@ class IntegerRange(XtceBaseModel):
 
     """
 
+    # TODO semantic validation
+
+    _v1_1_type = xtce_1_1.IntegerRangeType
+    _v1_2_type = xtce_1_2.IntegerRangeType
+    _v1_3_type = xtce_1_3.IntegerRangeType
+
     @model_validator(mode="after")
     def validate_range(self) -> Self:
         """Validate that the minimum value is less than or equal to the maximum
@@ -52,10 +58,6 @@ class IntegerRange(XtceBaseModel):
                 )
 
         return self
-
-    _v1_1_type = xtce_1_1.IntegerRangeType
-    _v1_2_type = xtce_1_2.IntegerRangeType
-    _v1_3_type = xtce_1_3.IntegerRangeType
 
     @classmethod
     def _from_v1_1_kwargs(cls, obj: xtce_1_1.IntegerRangeType) -> dict[str, Any]:
@@ -111,6 +113,8 @@ class ValidIntegerRange(IntegerRange):
     If False, it applies to raw values.
 
     """
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.IntegerRangeType
     _v1_2_type = xtce_1_2.IntegerDataType.ValidRange
@@ -185,6 +189,8 @@ class ValidIntegerRanges(XtceBaseModel):
     If False, they apply to raw values.
 
     """
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.ArgumentTypeSetType.IntegerArgumentType.ValidRangeSet
     _v1_2_type = xtce_1_2.ValidIntegerRangeSetType
@@ -263,6 +269,12 @@ class FloatRange(XtceBaseModel):
     max_exclusive: float | None = Field(default=None)
     """The maximum value of the range, excluding itself."""
 
+    # TODO semantic validation
+
+    _v1_1_type = xtce_1_1.FloatRangeType
+    _v1_2_type = xtce_1_2.FloatRangeType
+    _v1_3_type = xtce_1_3.FloatRangeType
+
     @model_validator(mode="after")
     def validate_range(self) -> Self:
         """Validate that the minimum value is less than or equal to the maximum value,
@@ -298,10 +310,6 @@ class FloatRange(XtceBaseModel):
             )
 
         return self
-
-    _v1_1_type = xtce_1_1.FloatRangeType
-    _v1_2_type = xtce_1_2.FloatRangeType
-    _v1_3_type = xtce_1_3.FloatRangeType
 
     @classmethod
     def _from_v1_1_kwargs(cls, obj: xtce_1_1.FloatRangeType) -> dict[str, Any]:
@@ -364,6 +372,8 @@ class ValidFloatRange(FloatRange):
     """
 
     applies_to_calibrated: bool = True
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.FloatRangeType
     _v1_2_type = xtce_1_2.FloatDataType.ValidRange
@@ -438,6 +448,8 @@ class ValidFloatRanges(XtceBaseModel):
     If False, they apply to raw values.
 
     """
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.ArgumentTypeSetType.FloatArgumentType.ValidRangeSet
     _v1_2_type = xtce_1_2.ValidFloatRangeSetType
@@ -524,6 +536,8 @@ class MultiRange(FloatRange):
 
     level: ConcernLevel
     """The concern level of this alarm range."""
+
+    # TODO semantic validation
 
     _v1_1_type = None
     _v1_2_type = xtce_1_2.MultiRangeType

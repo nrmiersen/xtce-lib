@@ -5,6 +5,9 @@ from typing import Any, Self
 
 from pydantic import Field, model_validator
 
+from xtce_lib.common.validation import ValidationReport, XtceSemanticError
+from xtce_lib.common.xtce_path import XtcePath
+from xtce_lib.common.xtce_registry import XtceRegistry
 from xtce_lib.common.xtce_version import XtceVersion
 from xtce_lib.exceptions import DowngradePolicy
 from xtce_lib.generated import xtce_1_1, xtce_1_2, xtce_1_3
@@ -46,6 +49,8 @@ class BaseAlarm(XtceBaseModel, ABC):
     **XTCE versions:** `1.2`, `1.3`
 
     """
+
+    # TODO semantic validation
 
     _v1_1_type = None
     _v1_2_type = xtce_1_2.BaseAlarmType
@@ -140,12 +145,20 @@ class AlarmConditions(XtceBaseModel):
 
     Used to indicate an issue that is worth monitoring.
 
+    ---
+
+    **XTCE versions:** `1.1`, `1.2`, `1.3`
+
     """
 
     warning_alarm: MatchCriteria | None = None
     """The second lowest concern level alarm condition.
 
     Used to indicate that an issue may be developing.
+
+    ---
+
+    **XTCE versions:** `1.1`, `1.2`, `1.3`
 
     """
 
@@ -154,12 +167,20 @@ class AlarmConditions(XtceBaseModel):
 
     Used to indicate an issue that requires attention.
 
+    ---
+
+    **XTCE versions:** `1.1`, `1.2`, `1.3`
+
     """
 
     critical_alarm: MatchCriteria | None = None
     """The second highest concern level alarm condition.
 
     Used to indicate an issue that requires prompt attention.
+
+    ---
+
+    **XTCE versions:** `1.1`, `1.2`, `1.3`
 
     """
 
@@ -168,7 +189,13 @@ class AlarmConditions(XtceBaseModel):
 
     Used to indicate an issue that requires immediate attention.
 
+    ---
+
+    **XTCE versions:** `1.1`, `1.2`, `1.3`
+
     """
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.AlarmConditionsType
     _v1_2_type = xtce_1_2.AlarmConditionsType
@@ -354,13 +381,32 @@ class CustomAlarm(BaseAlarm):
 
     Should return a boolean value.
 
+    ---
+
+    **XTCE versions:** `1.2`, `1.3`
+
     """
 
     # TODO semantic validation to ensure return is bool
+    # TODO semantic validation
+
+    # TODO semantic validation
 
     _v1_1_type = None
     _v1_2_type = xtce_1_2.CustomAlarmType
     _v1_3_type = xtce_1_3.CustomAlarmType
+
+    def _validate_semantics(
+        self,
+        report: ValidationReport[XtceSemanticError],
+        registry: XtceRegistry,
+        scope: XtcePath,
+    ) -> None:
+        """Validate this object's semantics.
+
+        Rules:
+        """
+        pass
 
     @classmethod
     def _from_v1_2_kwargs(cls, obj: xtce_1_2.CustomAlarmType) -> dict[str, Any]:
@@ -417,16 +463,18 @@ class Alarm(BaseAlarm, ABC):
 
     """
 
+    # TODO semantic validation
+
+    _v1_1_type = xtce_1_1.AlarmType
+    _v1_2_type = xtce_1_2.AlarmType
+    _v1_3_type = xtce_1_3.AlarmType
+
     @model_validator(mode="after")
     def check_min_conformances(self) -> Self:
         """If `min_conformances` is not set, assign it the value of `min_violations`."""
         if self.min_conformances is None:
             self.min_conformances = self.min_violations
         return self
-
-    _v1_1_type = xtce_1_1.AlarmType
-    _v1_2_type = xtce_1_2.AlarmType
-    _v1_3_type = xtce_1_3.AlarmType
 
     @classmethod
     def _from_v1_1_kwargs(cls, obj: xtce_1_1.AlarmType) -> dict[str, Any]:
@@ -590,6 +638,8 @@ class AlarmRanges(BaseAlarm):
     notation used defines parenthesis as exclusive and square brackets as inclusive).
 
     """
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.AlarmRangesType
     _v1_2_type = xtce_1_2.AlarmRangesType
@@ -804,6 +854,8 @@ class ChangeAlarmRanges(AlarmRanges):
     span_of_interest_seconds: float = Field(default=0.0, ge=0.0)
     """The time duration over which the change is measured."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.NumericAlarmType.ChangeAlarmRanges
     _v1_2_type = xtce_1_2.ChangeAlarmRangesType
     _v1_3_type = xtce_1_3.ChangeAlarmRangesType
@@ -872,6 +924,8 @@ class TimeAlarmRanges(AlarmRanges):
     time_units: TimeUnits = TimeUnits.SECONDS
     """The units of time for the time-based alarm ranges."""
 
+    # TODO semantic validation
+
     _v1_1_type = None  # Defined as separate child classes TimeAlarmType
     _v1_2_type = xtce_1_2.TimeAlarmRangesType
     _v1_3_type = xtce_1_3.TimeAlarmRangesType
@@ -904,6 +958,8 @@ class AlarmMultiRanges(BaseAlarm):
 
     ranges: list[MultiRange] = Field(default_factory=list)
     """List of multiple alarm ranges."""
+
+    # TODO semantic validation
 
     _v1_1_type = None
     _v1_2_type = xtce_1_2.AlarmMultiRangesType
@@ -940,6 +996,8 @@ class StringAlarmLevel(XtceBaseModel):
 
     match_pattern: str
     """The regular expression pattern to match for this alarm."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.StringAlarmType.StringAlarmList.StringAlarm
     _v1_2_type = xtce_1_2.StringAlarmLevelType
@@ -997,6 +1055,8 @@ class EnumerationAlarmLevel(XtceBaseModel):
 
     enumeration_label: str
     """The specific enumeration label that triggers this alarm."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.EnumerationAlarmType.EnumerationAlarmList.EnumerationAlarm
     _v1_2_type = xtce_1_2.EnumerationAlarmLevelType
@@ -1066,6 +1126,8 @@ class NumericAlarm(Alarm):
 
     alarm_multi_ranges: AlarmMultiRanges | None = None
     """Similar to `static_alarm_ranges`, but more lenient."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.NumericAlarmType
     _v1_2_type = xtce_1_2.NumericAlarmType
@@ -1200,6 +1262,8 @@ class StringAlarm(Alarm):
     default_level: ConcernLevel = ConcernLevel.NORMAL
     """Default alarm level for the alarm."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.StringAlarmType
     _v1_2_type = xtce_1_2.StringAlarmType
     _v1_3_type = xtce_1_3.StringAlarmType
@@ -1276,6 +1340,8 @@ class StringAlarm(Alarm):
 class BinaryAlarm(Alarm):
     """Define an alarm for binary data types."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.BinaryAlarmConditionType
     _v1_2_type = xtce_1_2.BinaryAlarmType
     _v1_3_type = xtce_1_3.BinaryAlarmType
@@ -1306,6 +1372,8 @@ class BinaryAlarm(Alarm):
 
 class BooleanAlarm(Alarm):
     """Define an alarm for boolean data types."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.BooleanAlarmType
     _v1_2_type = xtce_1_2.BooleanAlarmType
@@ -1345,6 +1413,8 @@ class EnumerationAlarm(Alarm):
 
     default_alarm_level: ConcernLevel = ConcernLevel.NORMAL
     """The default alarm level for the alarm."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.EnumerationAlarmType
     _v1_2_type = xtce_1_2.EnumerationAlarmType
@@ -1438,6 +1508,8 @@ class TimeAlarm(Alarm):
     """Used to trigger alarms when the rate of change of the parameter value passes some
     threshold.
     """
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.TimeAlarmType
     _v1_2_type = xtce_1_2.TimeAlarmType
@@ -1573,6 +1645,8 @@ class NumericContextAlarm(NumericAlarm):
     context_match: ContextMatch
     """The match condition that determines when this alarm is active."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.NumericContextAlarmType
     _v1_2_type = xtce_1_2.NumericContextAlarmType
     _v1_3_type = xtce_1_3.NumericContextAlarmType
@@ -1616,6 +1690,8 @@ class StringContextAlarm(StringAlarm):
 
     context_match: ContextMatch
     """The match condition that determines when this alarm is active."""
+
+    # TODO semantic validation
 
     _v1_1_type = (
         xtce_1_1.ParameterTypeSetType.StringParameterType.ContextAlarmList.ContextAlarm
@@ -1665,6 +1741,8 @@ class BinaryContextAlarm(BinaryAlarm):
 
     context_match: ContextMatch
     """The match condition that determines when this alarm is active."""
+
+    # TODO semantic validation
 
     _v1_1_type = (
         xtce_1_1.ParameterTypeSetType.BinaryParameterType.ContextAlarmList.ContextAlarm
@@ -1717,6 +1795,8 @@ class BooleanContextAlarm(BooleanAlarm):
     context_match: ContextMatch
     """The match condition that determines when this alarm is active."""
 
+    # TODO semantic validation
+
     _v1_1_type = (
         xtce_1_1.ParameterTypeSetType.BooleanParameterType.ContextAlarmList.ContextAlarm
     )
@@ -1768,6 +1848,8 @@ class EnumerationContextAlarm(EnumerationAlarm):
     context_match: ContextMatch
     """The match condition that determines when this alarm is active."""
 
+    # TODO semantic validation
+
     _v1_1_type = xtce_1_1.ParameterTypeSetType.EnumeratedParameterType.ContextAlarmList.ContextAlarm
     _v1_2_type = xtce_1_2.EnumerationContextAlarmType
     _v1_3_type = xtce_1_3.EnumerationContextAlarmType
@@ -1818,6 +1900,8 @@ class TimeContextAlarm(TimeAlarm):
 
     context_match: ContextMatch
     """The match condition that determines when this alarm is active."""
+
+    # TODO semantic validation
 
     _v1_1_type = xtce_1_1.TimeContextAlarmType
     _v1_2_type = xtce_1_2.TimeContextAlarmType
