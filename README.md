@@ -21,12 +21,32 @@
 
 From PyPI:
 ```bash
-pip install xtce-lib==0.1.0a5
+$ python -m pip install xtce-lib==0.1.0a4
+```
+
+## Development
+
+Clone the repo:
+```bash
+$ git clone https://github.com/nrmiersen/xtce-lib.git
+$ cd xtce-lib
+```
+
+Install uv [here](https://docs.astral.sh/uv/getting-started/installation/).
+
+Install `xtce-lib` and its dependencies:
+```bash
+$ uv sync
+```
+
+Set up pre-commit hooks:
+```bash
+$ uv run pre-commit install
 ```
 
 ## Documentation
 
-See the [website](https://xtce-lib.readthedocs.io/en/latest/).
+See [xtce-lib.readthedocs.io](https://xtce-lib.readthedocs.io/en/latest/).
 
 ## Development Roadmap
 - [x] Write a class to represent XTCE object paths (`XtcePath`)
@@ -38,30 +58,8 @@ See the [website](https://xtce-lib.readthedocs.io/en/latest/).
 - [x] Refactor translation methods for inherited classes
 - [x] Implement unified model serialization and deserialization
 - [x] Release alpha
+- [x] Fix unit tests
 - [ ] Update models (better docstrings and better validation)
-  - [ ] Algorithm models
-  - [ ] Array models
-  - [ ] Calibrator models
-  - [ ] Common models
-  - [ ] Condition models
-  - [ ] Range models
-  - [ ] Reference models
-  - [ ] Stream models
-  - [ ] Time models
-  - [ ] Trigger models
-  - [ ] Verifier models
-  - [ ] Alarm models
-  - [ ] Codec models
-  - [ ] Datatype models
-  - [ ] Argument models
-  - [ ] Container models
-  - [ ] Command models
-  - [ ] Parameter models
-  - [ ] Telemetry models
-  - [ ] Space system
-  - [ ] Enum models
-- [ ] Fix the many things I messed up in the alpha
-- [ ] Fix unit tests
 - [ ] Implement full model semantic validation
 - [ ] Write end-to-end tests for generating and parsing XTCE files
 - [ ] Write documentation
