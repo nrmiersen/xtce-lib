@@ -254,12 +254,13 @@ xtcedb.to_file("TestSat-XTCE-1.1.xml", XtceVersion.V1_1)
 
 - [Schema and Semantic Validation](validation.md)
 - [Reading XTCE Files](reading-xtce.md)
+- [Converting Existing XTCE Files](converting.md)
 
 ## Quickstart
 
 ### Installation
 
-=== "python -m pip"
+=== "pip"
 
     ```
     python -m pip install xtce-lib==0.1.0a5
