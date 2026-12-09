@@ -342,7 +342,7 @@ class TestXtceDatabase:
             )
         )
         with pytest.raises(KeyError, match="object not registered"):
-            registry.get_path(parameter_ref)
+            registry.get_path(parameter_ref)  # type: ignore[reportArgumentType]
 
     def test_validate_semantics_returns_report(self) -> None:
         """Test validate_semantics returns a ValidationReport."""
@@ -398,9 +398,11 @@ class TestXtceDatabase:
         report = db.validate_semantics()
 
         assert [e.source for e in report.errors] == [
-            ("SpaceSystem", "TelemetryMetadata", "ParameterRef")
+            ("SpaceSystem(Sat)", "TelemetryMetadata", "ParameterRef")
         ]
-        assert "SpaceSystem > TelemetryMetadata > ParameterRef:" in report.summary()
+        assert (
+            "SpaceSystem(Sat) > TelemetryMetadata > ParameterRef:" in report.summary()
+        )
 
     def test_validate_semantics_visits_child_space_systems(self) -> None:
         """Test semantic validation recurses into child SpaceSystems."""

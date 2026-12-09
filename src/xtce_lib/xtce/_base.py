@@ -113,12 +113,18 @@ class XtceBaseModel(BaseModel, ABC):
         """Run `_validate_semantics`, prefixing new errors' source with this model."""
         start = len(report.errors)
         self._validate_semantics(report, registry, scope)
+        source_name = type(self).__name__
+        name = getattr(self, "name", None)
+        if name:
+            source_name = f"{source_name}({name})"
+
         for i in range(start, len(report.errors)):
             error = report.errors[i]
             # TODO revisit this, still think this is a good idea but not sure if a tuple
             # is the best way to represent this
             report.errors[i] = replace(
-                error, source=(type(self).__name__, *error.source)
+                error,
+                source=(source_name, *error.source),
             )
 
     def _iter_child_models(self) -> Iterator[XtceBaseModel]:

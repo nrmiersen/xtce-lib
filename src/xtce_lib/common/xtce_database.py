@@ -236,13 +236,19 @@ class XtceDatabase:
             title="Validation"
         )
 
+        log.info("Starting schema validation....")
         schema_report = self.validate_schema(
-            xtce_version, downgrade_policy=downgrade_policy, **kwargs
+            xtce_version,
+            downgrade_policy=downgrade_policy,
+            **kwargs,
         )
         report.errors.extend(schema_report.errors)
+        log.info("Schema validation complete")
 
         if semantic:
+            log.info("Starting semantic validation...")
             report.errors.extend(self.validate_semantics().errors)
+            log.info("Semantic validation complete")
 
         return report
 
@@ -261,8 +267,12 @@ class XtceDatabase:
 
         """
         path = Path(path)
+
+        log.info("Writing XTCE XML to file: %s", path)
+
         xml = self._render_xml(xtce_version, downgrade_policy, **kwargs)
         path.write_text(xml, encoding="utf-8")
+        log.info("XTCE XML written to file: %s", path)
 
         return XtceFile(path)
 
@@ -275,7 +285,7 @@ class XtceDatabase:
         return self._root_system.to_xsdata(version=version, policy=policy)
 
     def _build_registry(self) -> None:
-        log.info("Building the registry")
+        log.info("Starting registry build...")
         self._registry = XtceRegistry()
         self._index_space_system(self.root_system, XtcePath("/"), self._registry)
         log.info("Registry build complete")
@@ -342,6 +352,7 @@ class XtceDatabase:
         **kwargs: Any,
     ) -> str:
         """Translate and serialize the database to an XML string."""
+        log.info("Rendering XTCE XML for version: %s", xtce_version)
         space_system = self._root_system.to_xsdata(
             version=xtce_version,
             policy=downgrade_policy,
