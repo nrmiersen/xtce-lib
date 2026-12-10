@@ -104,7 +104,7 @@ rather than manufacturing model-conversion tests.
   those files, or use `conftest.py` for shared pytest fixtures. Keep helper
   modules out of pytest's `test_*.py` discovery pattern.
 - For versioned model tests in `test_models/`, reuse
-  [`constants.py`](test_models/constants.py) and
+  [`constants.py`](constants.py) and
   [`VersionedModelTestMixin`](test_models/_versioned_model_tests.py) when
   they fit. Provide independent `_make_model` and `_make_raw_model` methods and
   explicitly parameterize the supported versions. The mixin does not replace

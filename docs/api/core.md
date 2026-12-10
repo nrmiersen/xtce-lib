@@ -37,3 +37,5 @@ from xtce_lib import XtceDatabase, XtceFile, XtcePath, XtceRegistry, XtceVersion
 ::: xtce_lib.XtceSchemaError
 
 ::: xtce_lib.XtceSemanticError
+
+::: xtce_lib.XtceValidationError

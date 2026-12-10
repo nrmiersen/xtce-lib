@@ -8,6 +8,7 @@ from enum import Enum
 from pathlib import Path
 
 import pytest
+from constants import XtceTestVersions
 from lxml import html
 
 from xtce_lib import xtce
@@ -16,7 +17,7 @@ griffe = pytest.importorskip("griffe")
 jinja2 = pytest.importorskip("jinja2")
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSIONS = ("1.1", "1.2", "1.3")
+VERSIONS = tuple(version.value.version for version in XtceTestVersions.ALL)
 
 
 def test_model_version_badges_match_conversion_targets() -> None:

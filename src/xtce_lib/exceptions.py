@@ -1,8 +1,18 @@
 """Xtce-lib exceptions."""
 
+from __future__ import annotations
+
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from xtce_lib.common.xtce_version import XtceVersion
+
+if TYPE_CHECKING:
+    from xtce_lib.common.validation import (
+        ValidationReport,
+        XtceSchemaError,
+        XtceSemanticError,
+    )
 
 
 class DowngradePolicy(StrEnum):
@@ -43,3 +53,13 @@ class XtceUnsupportedError(ValueError):
             f"XTCE {version.value.module_name} does not support the '{element_name}' "
             "element."
         )
+
+
+class XtceValidationError(ValueError):
+    """Raised when validation prevents an XTCE file from being written."""
+
+    def __init__(
+        self, report: ValidationReport[XtceSchemaError | XtceSemanticError]
+    ) -> None:
+        self.report = report
+        super().__init__(report.summary())

@@ -1,4 +1,4 @@
-"""Shared test data."""
+"""Shared test version data."""
 
 from xtce_lib import XtceVersion
 from xtce_lib.generated import xtce_1_1, xtce_1_2, xtce_1_3

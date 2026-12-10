@@ -10,7 +10,7 @@ from xsdata.formats.dataclass.serializers import XmlSerializer
 from xsdata.formats.dataclass.serializers.config import SerializerConfig
 
 from xtce_lib.common.xtce_version import XtceVersion
-from xtce_lib.exceptions import DowngradePolicy
+from xtce_lib.exceptions import DowngradePolicy, XtceValidationError
 from xtce_lib.xtce._type_aliases_ext import ReferenceableXtceObject
 from xtce_lib.xtce.command import CommandMetadata, MetaCommandRef
 from xtce_lib.xtce.common import Alias, AncillaryData
@@ -209,10 +209,11 @@ class XtceDatabase:
     ) -> ValidationReport[XtceSchemaError]:
         """Validate this database against the XSD schema."""
         xml = self._render_xml(xtce_version, downgrade_policy, **kwargs)
-        return validate_xml(xml.encode("utf-8"), xtce_version)
+        return self._validate_rendered_xml(xml, xtce_version)
 
     def validate_semantics(self) -> ValidationReport[XtceSemanticError]:
         """Perform semantic validation of this database."""
+        log.info("Starting semantic validation...")
         report = ValidationReport[XtceSemanticError](title="Semantic Validation")
         self.rebuild_registry()  # Ensure registry is up to date before validation
         self.root_system._run_semantic_validation(
@@ -220,6 +221,7 @@ class XtceDatabase:
             self.registry,
             XtcePath("/") / self.root_system.name,
         )
+        log.info("Semantic validation complete")
         return report
 
     @validate_call
@@ -246,9 +248,7 @@ class XtceDatabase:
         log.info("Schema validation complete")
 
         if semantic:
-            log.info("Starting semantic validation...")
             report.errors.extend(self.validate_semantics().errors)
-            log.info("Semantic validation complete")
 
         return report
 
@@ -259,11 +259,18 @@ class XtceDatabase:
         xtce_version: XtceVersion,
         *,
         downgrade_policy: DowngradePolicy = DowngradePolicy.STRICT,
+        validate_semantics: bool = False,
+        validate_schema: bool = False,
         **kwargs: Any,
     ) -> XtceFile:
         """Write the database to an XTCE XML file.
 
         Any keyword arguments override the default serializer configuration.
+
+        Raises:
+            XtceValidationError: If schema or semantic validation fails and the
+            corresponding validation flag is set. The file will not be written if
+            validation fails. The validation report is available in the exception.
 
         """
         path = Path(path)
@@ -271,6 +278,19 @@ class XtceDatabase:
         log.info("Writing XTCE XML to file: %s", path)
 
         xml = self._render_xml(xtce_version, downgrade_policy, **kwargs)
+        if validate_schema or validate_semantics:
+            report = ValidationReport[XtceSchemaError | XtceSemanticError](
+                title="Validation"
+            )
+            if validate_schema:
+                report.errors.extend(
+                    self._validate_rendered_xml(xml, xtce_version).errors
+                )
+            if validate_semantics:
+                report.errors.extend(self.validate_semantics().errors)
+            if not report.is_valid:
+                raise XtceValidationError(report)
+
         path.write_text(xml, encoding="utf-8")
         log.info("XTCE XML written to file: %s", path)
 
@@ -344,6 +364,13 @@ class XtceDatabase:
         # Recurse into child SpaceSystems
         for child in space_system.space_systems:
             self._index_space_system(child, current_path, registry)
+
+    @staticmethod
+    def _validate_rendered_xml(
+        xml: str,
+        xtce_version: XtceVersion,
+    ) -> ValidationReport[XtceSchemaError]:
+        return validate_xml(xml.encode("utf-8"), xtce_version)
 
     def _render_xml(
         self,

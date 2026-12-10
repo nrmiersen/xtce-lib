@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
+from unittest.mock import patch
 from xml.etree import ElementTree
 
 import pytest
+from constants import XtceTestVersions
 from pydantic import ValidationError
 
 from xtce_lib import (
@@ -14,6 +17,7 @@ from xtce_lib import (
     XtceDowngradeError,
     XtceFile,
     XtcePath,
+    XtceValidationError,
     XtceVersion,
     xtce,
 )
@@ -116,9 +120,7 @@ def _make_sample_database() -> XtceDatabase:
 class TestXtceDatabase:
     """Unit tests for the XtceDatabase class."""
 
-    @pytest.mark.parametrize(
-        "version", [XtceVersion.V1_1, XtceVersion.V1_2, XtceVersion.V1_3]
-    )
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
     def test_metadata_xml_serialization(
         self, version: XtceVersion, tmp_path: Path
     ) -> None:
@@ -351,9 +353,7 @@ class TestXtceDatabase:
         assert report.title == "Semantic Validation"
         assert report.is_valid
 
-    @pytest.mark.parametrize(
-        "version", [XtceVersion.V1_1, XtceVersion.V1_2, XtceVersion.V1_3]
-    )
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
     def test_validate_combined_valid(self, version: XtceVersion) -> None:
         """Test validate passes schema and semantic checks for a valid database."""
         db = _make_sample_database()
@@ -361,7 +361,9 @@ class TestXtceDatabase:
         assert report.title == "Validation"
         assert report.is_valid
 
-    def test_validate_reports_schema_errors(self) -> None:
+    # The XTCE 1.1 schema's duplicate-name selector omits the ParameterSet namespace.
+    @pytest.mark.parametrize("version", XtceTestVersions.POST_V1_1)
+    def test_validate_reports_schema_errors(self, version: XtceVersion) -> None:
         """Test validate always reports XSD errors, even with semantic=False."""
         db = _make_sample_database()
         db.command_metadata = xtce.CommandMetadata()
@@ -371,19 +373,20 @@ class TestXtceDatabase:
                 xtce.Parameter(name="Dup", parameter_type_ref=XtcePath("VoltageType"))
             )
 
-        report = db.validate(XtceVersion.V1_3, semantic=False)
+        report = db.validate(version, semantic=False)
         assert not report.is_valid
         assert all(isinstance(e, XtceSchemaError) for e in report.errors)
 
-    def test_validate_semantic_flag(self) -> None:
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_validate_semantic_flag(self, version: XtceVersion) -> None:
         """Test semantic errors are only reported when semantic=True."""
         db = _make_sample_database()
         db.telemetry_metadata.parameters.append(  # type: ignore[union-attr]
             xtce.ParameterRef(ref=XtcePath("Missing"))
         )
 
-        without = db.validate(XtceVersion.V1_3, semantic=False)
-        with_semantic = db.validate(XtceVersion.V1_3)
+        without = db.validate(version, semantic=False)
+        with_semantic = db.validate(version)
 
         assert without.is_valid
         assert any(isinstance(e, XtceSemanticError) for e in with_semantic.errors)
@@ -404,6 +407,59 @@ class TestXtceDatabase:
             "SpaceSystem(Sat) > TelemetryMetadata > ParameterRef:" in report.summary()
         )
 
+    def test_validate_semantics_logs_full_source(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Log each nested model's full source, including for sibling systems."""
+        db = XtceDatabase("Sat")
+        db.space_systems = [
+            xtce.SpaceSystem(
+                name=name,
+                telemetry_metadata=xtce.TelemetryMetadata(
+                    parameters=[xtce.ParameterRef(ref=XtcePath("Missing"))]
+                ),
+            )
+            for name in ("One", "Two")
+        ]
+
+        with caplog.at_level(logging.DEBUG, logger="xtce_lib.xtce._base"):
+            report = db.validate_semantics()
+
+        assert len(report.errors) == 2
+        messages = [record.getMessage() for record in caplog.records]
+        for error in report.errors:
+            source = " > ".join(error.source)
+            assert f"Starting semantic validation for {source}" in messages
+            assert f"Completed semantic validation for {source}" in messages
+        assert report.errors[0].source[1] == "SpaceSystem(One)"
+        assert report.errors[1].source[1] == "SpaceSystem(Two)"
+
+    def test_semantic_log_source_is_reset_after_exception(
+        self, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Do not leak an interrupted validation's source into later calls."""
+        db = XtceDatabase("Sat")
+        db.telemetry_metadata = xtce.TelemetryMetadata(
+            parameters=[xtce.ParameterRef(ref=XtcePath("Missing"))]
+        )
+
+        def fail(*args: object, **kwargs: object) -> None:
+            """Interrupt validation to exercise source cleanup."""
+            raise RuntimeError("validation failed")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(xtce.ParameterRef, "_validate_semantics", fail)
+            with pytest.raises(RuntimeError, match="validation failed"):
+                db.validate_semantics()
+
+        with caplog.at_level(logging.DEBUG, logger="xtce_lib.xtce._base"):
+            report = db.validate_semantics()
+
+        source = " > ".join(report.errors[0].source)
+        messages = [record.getMessage() for record in caplog.records]
+        assert f"Starting semantic validation for {source}" in messages
+        assert f"Completed semantic validation for {source}" in messages
+
     def test_validate_semantics_visits_child_space_systems(self) -> None:
         """Test semantic validation recurses into child SpaceSystems."""
         db = _make_sample_database()
@@ -419,9 +475,7 @@ class TestXtceDatabase:
 
         assert [str(e.scope) for e in report.errors] == ["/Sat1/Child"]
 
-    @pytest.mark.parametrize(
-        "version", [XtceVersion.V1_1, XtceVersion.V1_2, XtceVersion.V1_3]
-    )
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
     def test_to_file_round_trip(self, tmp_path: Path, version: XtceVersion) -> None:
         """Test to_file writes a valid XML file that can be read back by XtceFile."""
         db = _make_sample_database()
@@ -442,7 +496,157 @@ class TestXtceDatabase:
         assert read_db.name == db.name
         assert read_db.root_system.name == db.root_system.name
 
-    def test_to_file_downgrade_strict_raises(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_to_file_validates_rendered_xml_once(
+        self, tmp_path: Path, version: XtceVersion
+    ) -> None:
+        """Validate and write the same rendered XML for each version."""
+        db = _make_sample_database()
+        output = tmp_path / "validated.xml"
+
+        with (
+            patch.object(db, "_render_xml", wraps=db._render_xml) as render,
+            patch.object(
+                db, "_validate_rendered_xml", wraps=db._validate_rendered_xml
+            ) as validate_xml,
+        ):
+            result = db.to_file(
+                output,
+                version,
+                downgrade_policy=DowngradePolicy.IGNORE,
+                validate_schema=True,
+                validate_semantics=True,
+                indent="  ",
+            )
+
+        assert render.call_count == 1
+        validate_xml.assert_called_once_with(output.read_text(encoding="utf-8"), version)
+        assert result.validate().is_valid
+        assert "\n  <" in output.read_text(encoding="utf-8")
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_validate_schema_uses_rendered_xml(self, version: XtceVersion) -> None:
+        """Schema validation uses the rendered XML and requested serializer options."""
+        db = _make_sample_database()
+
+        with (
+            patch.object(db, "_render_xml", wraps=db._render_xml) as render,
+            patch.object(
+                db, "_validate_rendered_xml", wraps=db._validate_rendered_xml
+            ) as validate_xml,
+        ):
+            report = db.validate_schema(version, indent="  ")
+
+        assert report.is_valid
+        assert render.call_count == 1
+        xml, validated_version = validate_xml.call_args.args
+        assert "\n  <" in xml
+        assert validated_version == version
+
+    @pytest.mark.parametrize("version", XtceTestVersions.POST_V1_1)
+    @pytest.mark.parametrize("existing", [False, True])
+    def test_to_file_schema_failure_preserves_destination(
+        self, tmp_path: Path, existing: bool, version: XtceVersion
+    ) -> None:
+        """Schema errors must not create or overwrite the destination."""
+        db = XtceDatabase("Sat")
+        db.command_metadata = xtce.CommandMetadata(
+            parameters=[
+                xtce.Parameter(name="Dup", parameter_type_ref=XtcePath("Missing"))
+            ]
+        )
+        db.telemetry_metadata = xtce.TelemetryMetadata(
+            parameters=[
+                xtce.Parameter(name="Dup", parameter_type_ref=XtcePath("Missing"))
+            ]
+        )
+        output = tmp_path / "invalid.xml"
+        if existing:
+            output.write_text("original", encoding="utf-8")
+
+        with pytest.raises(XtceValidationError) as exc:
+            db.to_file(output, version, validate_schema=True)
+
+        assert any(isinstance(error, XtceSchemaError) for error in exc.value.report.errors)
+        assert str(exc.value) == exc.value.report.summary()
+        if existing:
+            assert output.read_text(encoding="utf-8") == "original"
+        else:
+            assert not output.exists()
+
+    @pytest.mark.parametrize("version", XtceTestVersions.ALL)
+    def test_to_file_semantic_validation_is_independent(
+        self, tmp_path: Path, version: XtceVersion
+    ) -> None:
+        """Schema and semantic checks can be requested independently."""
+        db = _make_sample_database()
+        db.telemetry_metadata.parameters.append(
+            xtce.ParameterRef(ref=XtcePath("Missing"))
+        )
+        output = tmp_path / "semantic.xml"
+
+        db.to_file(output, version, validate_schema=True)
+        original = output.read_bytes()
+        with pytest.raises(XtceValidationError) as exc:
+            db.to_file(output, version, validate_semantics=True)
+
+        assert any(
+            isinstance(error, XtceSemanticError) for error in exc.value.report.errors
+        )
+        assert output.read_bytes() == original
+        db.to_file(output, version)
+
+    @pytest.mark.parametrize("version", XtceTestVersions.POST_V1_1)
+    @pytest.mark.parametrize("validate_semantics", [False, True])
+    def test_to_file_does_not_validate_schema_unless_requested(
+        self, tmp_path: Path, validate_semantics: bool, version: XtceVersion
+    ) -> None:
+        """Schema-invalid XML can be written when schema validation is disabled."""
+        db = XtceDatabase("Sat")
+        db.command_metadata = xtce.CommandMetadata(
+            parameters=[xtce.Parameter(name="Dup", parameter_type_ref=XtcePath("Type"))]
+        )
+        db.telemetry_metadata = xtce.TelemetryMetadata(
+            parameters=[xtce.Parameter(name="Dup", parameter_type_ref=XtcePath("Type"))]
+        )
+
+        assert db.validate_semantics().is_valid
+        result = db.to_file(
+            tmp_path / "schema-invalid.xml",
+            version,
+            validate_semantics=validate_semantics,
+        )
+        assert not result.validate().is_valid
+
+    @pytest.mark.parametrize("version", XtceTestVersions.POST_V1_1)
+    def test_to_file_combines_validation_errors(
+        self, tmp_path: Path, version: XtceVersion
+    ) -> None:
+        """Both requested checks contribute errors to the exception report."""
+        db = XtceDatabase("Sat")
+        parameter = xtce.Parameter(name="Dup", parameter_type_ref=XtcePath("Missing"))
+        db.command_metadata = xtce.CommandMetadata(parameters=[parameter])
+        db.telemetry_metadata = xtce.TelemetryMetadata(
+            parameters=[parameter, xtce.ParameterRef(ref=XtcePath("Missing"))]
+        )
+
+        with pytest.raises(XtceValidationError) as exc:
+            db.to_file(
+                tmp_path / "invalid.xml",
+                version,
+                validate_schema=True,
+                validate_semantics=True,
+            )
+
+        assert any(isinstance(error, XtceSchemaError) for error in exc.value.report.errors)
+        assert any(
+            isinstance(error, XtceSemanticError) for error in exc.value.report.errors
+        )
+
+    @pytest.mark.parametrize("version", XtceTestVersions.V1_1)
+    def test_to_file_downgrade_strict_raises(
+        self, tmp_path: Path, version: XtceVersion
+    ) -> None:
         """Test to_file raises XtceDowngradeError under STRICT policy when v1.3 fields are used with v1.1."""
         db = XtceDatabase(name="StrictTest")
         db.system_type = xtce.SystemType.ASSET
@@ -451,6 +655,6 @@ class TestXtceDatabase:
         with pytest.raises(XtceDowngradeError):
             db.to_file(
                 out_file,
-                xtce_version=XtceVersion.V1_1,
+                xtce_version=version,
                 downgrade_policy=DowngradePolicy.STRICT,
             )

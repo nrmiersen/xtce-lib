@@ -12,7 +12,12 @@ from .common.xtce_file import XtceFile
 from .common.xtce_path import PathNode, XtcePath
 from .common.xtce_registry import ResolvedReference, XtceRegistry
 from .common.xtce_version import XtceVersion
-from .exceptions import DowngradePolicy, XtceDowngradeError, XtceUnsupportedError
+from .exceptions import (
+    DowngradePolicy,
+    XtceDowngradeError,
+    XtceUnsupportedError,
+    XtceValidationError,
+)
 
 __all__ = [
     "generated",
@@ -30,4 +35,5 @@ __all__ = [
     "DowngradePolicy",
     "XtceDowngradeError",
     "XtceUnsupportedError",
+    "XtceValidationError",
 ]
