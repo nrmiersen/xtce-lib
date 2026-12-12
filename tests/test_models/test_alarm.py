@@ -1,5 +1,7 @@
 """Tests for the `xtce_lib.xtce.alarm` module."""
 
+import logging
+
 import pytest
 from _versioned_model_tests import VersionedModelTestMixin
 from constants import VERSION_MODULES, XtceTestVersions
@@ -7,12 +9,15 @@ from pydantic import ValidationError
 
 from xtce_lib import (
     DowngradePolicy,
+    XtceDatabase,
     XtceDowngradeError,
     XtcePath,
     XtceUnsupportedError,
     XtceVersion,
     xtce,
 )
+from xtce_lib.common.validation import ValidationReport, XtceSemanticError
+from xtce_lib.common.xtce_registry import XtceRegistry
 
 
 def _make_criteria(value: int) -> xtce.MatchCriteria:
@@ -39,6 +44,15 @@ def _make_alarm_conditions() -> xtce.AlarmConditions:
 def _make_float_range(min_inclusive: float = 0.0) -> xtce.FloatRange:
     """Build a float range with the given lower bound."""
     return xtce.FloatRange(min_inclusive=min_inclusive)
+
+
+def _validate_alarm_ranges(
+    model: xtce.AlarmRanges,
+) -> ValidationReport[XtceSemanticError]:
+    """Run semantic validation for an alarm-ranges model."""
+    report = ValidationReport[XtceSemanticError](title="Semantic Validation")
+    model._run_semantic_validation(report, XtceRegistry(), XtcePath("/System"))
+    return report
 
 
 def _make_context_match() -> xtce.ContextMatch:
@@ -688,6 +702,150 @@ class TestAlarmRanges(VersionedModelTestMixin[xtce.AlarmRanges]):
         assert model.distress_range == _make_float_range(3.0)
         assert model.critical_range == _make_float_range(4.0)
         assert model.severe_range == _make_float_range(5.0)
+
+    def test_validate_semantics_accepts_nested_outside_ranges(self) -> None:
+        """Allow nested outside ranges, with more severe ranges farther out."""
+        model = xtce.AlarmRanges(
+            watch_range=xtce.FloatRange(min_inclusive=-5, max_inclusive=5),
+            warning_range=xtce.FloatRange(min_exclusive=-10, max_exclusive=10),
+            critical_range=xtce.FloatRange(min_inclusive=-20, max_inclusive=20),
+        )
+
+        assert _validate_alarm_ranges(model).is_valid
+
+    def test_validate_semantics_rejects_outside_ranges_out_of_order(self) -> None:
+        """Reject a more severe outside range that extends inward past its parent."""
+        model = xtce.AlarmRanges(
+            watch_range=xtce.FloatRange(min_inclusive=-10, max_inclusive=10),
+            warning_range=xtce.FloatRange(min_inclusive=-5, max_inclusive=20),
+        )
+
+        report = _validate_alarm_ranges(model)
+
+        assert [error.message for error in report.errors] == [
+            "the more severe 'warning' range must be contained in the less severe "
+            "'watch' range"
+        ]
+
+    def test_validate_semantics_checks_outside_endpoint_inclusivity(self) -> None:
+        """A contained threshold cannot include a boundary excluded by its parent."""
+        model = xtce.AlarmRanges(
+            watch_range=xtce.FloatRange(min_exclusive=-5),
+            warning_range=xtce.FloatRange(min_inclusive=-5),
+        )
+
+        assert not _validate_alarm_ranges(model).is_valid
+
+    def test_validate_semantics_accepts_nested_inside_ranges(self) -> None:
+        """Allow more severe inside ranges to be contained by less severe ranges."""
+        model = xtce.AlarmRanges(
+            range_form=xtce.RangeForm.INSIDE,
+            watch_range=xtce.FloatRange(min_inclusive=-10, max_inclusive=10),
+            warning_range=xtce.FloatRange(min_exclusive=-5, max_exclusive=5),
+            severe_range=xtce.FloatRange(min_inclusive=-1, max_inclusive=1),
+        )
+
+        assert _validate_alarm_ranges(model).is_valid
+
+    def test_validate_semantics_checks_inside_endpoint_inclusivity(self) -> None:
+        """A nested inside range cannot include a boundary excluded by its parent."""
+        model = xtce.AlarmRanges(
+            range_form=xtce.RangeForm.INSIDE,
+            watch_range=xtce.FloatRange(min_exclusive=0, max_inclusive=10),
+            warning_range=xtce.FloatRange(min_inclusive=0, max_exclusive=10),
+        )
+
+        assert not _validate_alarm_ranges(model).is_valid
+
+    def test_validate_semantics_rejects_empty_inside_range(self) -> None:
+        """An inside range with equal bounds must include both endpoints."""
+        model = xtce.AlarmRanges(
+            range_form=xtce.RangeForm.INSIDE,
+            watch_range=xtce.FloatRange(min_inclusive=5, max_exclusive=5),
+        )
+
+        report = _validate_alarm_ranges(model)
+
+        assert [error.message for error in report.errors] == [
+            "watch range is empty for range_form 'inside'"
+        ]
+
+    def test_validate_semantics_rejects_nan_boundaries(self) -> None:
+        """NaN boundaries cannot be ordered against neighboring alarm ranges."""
+        model = xtce.AlarmRanges(
+            watch_range=xtce.FloatRange(min_inclusive=float("nan")),
+            warning_range=xtce.FloatRange(min_inclusive=1),
+        )
+
+        report = _validate_alarm_ranges(model)
+
+        assert [error.message for error in report.errors] == [
+            "watch range contains NaN, which cannot be ordered"
+        ]
+
+    @pytest.mark.parametrize(
+        "kind, message",
+        [
+            ("nan", "warning range contains NaN, which cannot be ordered"),
+            ("empty", "warning range is empty for range_form 'inside'"),
+            (
+                "nested",
+                "the more severe 'critical' range must be contained in the less "
+                "severe 'warning' range",
+            ),
+        ],
+    )
+    def test_validate_semantics_logs_context_at_info_level(
+        self, kind: str, message: str, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Include the report's source and scope in each semantic warning."""
+        if kind == "nan":
+            ranges = xtce.AlarmRanges(
+                name="Limits",
+                warning_range=xtce.FloatRange(min_inclusive=float("nan")),
+            )
+        elif kind == "empty":
+            ranges = xtce.AlarmRanges(
+                name="Limits",
+                range_form=xtce.RangeForm.INSIDE,
+                warning_range=xtce.FloatRange(min_inclusive=5, max_exclusive=5),
+            )
+        else:
+            ranges = xtce.AlarmRanges(
+                name="Limits",
+                warning_range=xtce.FloatRange(min_inclusive=-10, max_inclusive=10),
+                critical_range=xtce.FloatRange(min_inclusive=-5, max_inclusive=20),
+            )
+
+        db = XtceDatabase("Sat")
+        db.space_systems = [
+            xtce.SpaceSystem(
+                name=name,
+                telemetry_metadata=xtce.TelemetryMetadata(
+                    parameter_types=[
+                        xtce.IntegerParameter(
+                            name="Voltage",
+                            encoding_type=None,
+                            default_alarm=xtce.NumericAlarm(static_alarm_ranges=ranges),
+                        )
+                    ]
+                ),
+            )
+            for name in ("One", "Two")
+        ]
+
+        with caplog.at_level(logging.INFO):
+            report = db.validate_semantics()
+
+        warnings = [
+            record.getMessage()
+            for record in caplog.records
+            if record.name == "xtce_lib.xtce.alarm"
+            and record.levelno == logging.WARNING
+        ]
+        assert [error.message for error in report.errors] == [message, message]
+        assert warnings == [error.format() for error in report.errors]
+        assert [str(error.scope) for error in report.errors] == ["/Sat/One", "/Sat/Two"]
 
     @pytest.mark.parametrize(
         "field",
