@@ -269,8 +269,8 @@ class XtceDatabase:
 
         Raises:
             XtceValidationError: If schema or semantic validation fails and the
-            corresponding validation flag is set. The file will not be written if
-            validation fails. The validation report is available in the exception.
+                corresponding validation flag is set. The file will not be written if
+                validation fails. The validation report is available in the exception.
 
         """
         path = Path(path)

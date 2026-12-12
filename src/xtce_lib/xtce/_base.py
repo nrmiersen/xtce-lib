@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from abc import ABC
-from dataclasses import asdict, replace
+from dataclasses import asdict
 from enum import Enum
 from typing import (
     TYPE_CHECKING,
@@ -23,7 +23,11 @@ from typing import (
 from pydantic import BaseModel, ConfigDict, GetCoreSchemaHandler
 from pydantic_core import core_schema, to_jsonable_python
 
-from xtce_lib.common.validation import ValidationReport, XtceSemanticError
+from xtce_lib.common.validation import (
+    SemanticValidationContext,
+    ValidationReport,
+    XtceSemanticError,
+)
 from xtce_lib.common.xtce_path import XtcePath
 from xtce_lib.common.xtce_version import XtceVersion
 from xtce_lib.exceptions import (
@@ -94,14 +98,15 @@ class XtceBaseModel(BaseModel, ABC):
 
     def _validate_semantics(
         self,
-        report: ValidationReport[XtceSemanticError],
-        registry: XtceRegistry,
-        scope: XtcePath,
+        context: SemanticValidationContext,
     ) -> None:
         """Validate this object's semantics."""
         for child in self._iter_child_models():
             child._run_semantic_validation(
-                report, registry, self._child_scope(child, scope)
+                context.report,
+                context.registry,
+                self._child_scope(child, context.scope),
+                context.source,
             )
 
     def _run_semantic_validation(
@@ -109,23 +114,27 @@ class XtceBaseModel(BaseModel, ABC):
         report: ValidationReport[XtceSemanticError],
         registry: XtceRegistry,
         scope: XtcePath,
+        source: tuple[str, ...] = (),
     ) -> None:
-        """Run `_validate_semantics`, prefixing new errors' source with this model."""
-        start = len(report.errors)
-        self._validate_semantics(report, registry, scope)
+        """Run semantic validation with this model's source context."""
         source_name = type(self).__name__
         name = getattr(self, "name", None)
         if name:
             source_name = f"{source_name}({name})"
 
-        for i in range(start, len(report.errors)):
-            error = report.errors[i]
-            # TODO revisit this, still think this is a good idea but not sure if a tuple
-            # is the best way to represent this
-            report.errors[i] = replace(
-                error,
-                source=(source_name, *error.source),
-            )
+        source = (*source, source_name)
+        context = SemanticValidationContext(
+            report=report,
+            registry=registry,
+            scope=scope,
+            source=source,
+            logger=logging.getLogger(type(self).__module__),
+        )
+        if log.isEnabledFor(logging.DEBUG):
+            log.debug("Starting semantic validation for %s", " > ".join(source))
+        self._validate_semantics(context)
+        if log.isEnabledFor(logging.DEBUG):
+            log.debug("Completed semantic validation for %s", " > ".join(source))
 
     def _iter_child_models(self) -> Iterator[XtceBaseModel]:
         """Yield every model nested in this model's fields, including in containers."""

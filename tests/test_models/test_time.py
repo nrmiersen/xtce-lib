@@ -44,7 +44,7 @@ def _validate_time(
 ) -> ValidationReport[XtceSemanticError]:
     """Validate a time model against the test scope."""
     report = ValidationReport[XtceSemanticError](title="Time validation")
-    model._validate_semantics(report, registry, XtcePath("/System"))
+    model._run_semantic_validation(report, registry, XtcePath("/System"))
     return report
 
 

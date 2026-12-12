@@ -434,6 +434,39 @@ class TestXtceDatabase:
         assert report.errors[0].source[1] == "SpaceSystem(One)"
         assert report.errors[1].source[1] == "SpaceSystem(Two)"
 
+    def test_validate_semantics_logs_each_reference_error(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Log each reference error once with its full report context."""
+        db = XtceDatabase("Sat")
+        db.space_systems = [
+            xtce.SpaceSystem(
+                name=name,
+                telemetry_metadata=xtce.TelemetryMetadata(
+                    parameters=[xtce.ParameterRef(ref=XtcePath("Missing[0]"))]
+                ),
+            )
+            for name in ("One", "Two")
+        ]
+
+        with caplog.at_level(logging.INFO):
+            report = db.validate_semantics()
+
+        warnings = [
+            record.getMessage()
+            for record in caplog.records
+            if record.name == "xtce_lib.xtce.reference"
+            and record.levelno == logging.WARNING
+        ]
+        assert len(report.errors) == 4
+        assert warnings == [error.format() for error in report.errors]
+        assert [str(error.scope) for error in report.errors] == [
+            "/Sat/One",
+            "/Sat/One",
+            "/Sat/Two",
+            "/Sat/Two",
+        ]
+
     def test_semantic_log_source_is_reset_after_exception(
         self, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
     ) -> None:

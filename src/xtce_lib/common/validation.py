@@ -1,17 +1,23 @@
 """Common validation utilities."""
 
+from __future__ import annotations
+
 import importlib.resources
+import logging
 import re
 import tempfile
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Generic, TypeVar
+from typing import TYPE_CHECKING, Generic, TypeVar
 
 from lxml import etree
 
 from .xtce_path import XtcePath
 from .xtce_version import XtceVersion
+
+if TYPE_CHECKING:
+    from .xtce_registry import XtceRegistry
 
 
 class BaseValidationError(ABC):
@@ -90,6 +96,23 @@ class ValidationReport(Generic[ErrorType]):
             lines.append(f"  {err.format()}")
 
         return "\n".join(lines)
+
+
+@dataclass(frozen=True)
+class SemanticValidationContext:
+    """Context for reporting semantic errors while traversing a model."""
+
+    report: ValidationReport[XtceSemanticError]
+    registry: XtceRegistry
+    scope: XtcePath
+    source: tuple[str, ...]
+    logger: logging.Logger
+
+    def error(self, message: str) -> None:
+        """Report and log a semantic error with its model context."""
+        error = XtceSemanticError(scope=self.scope, source=self.source, message=message)
+        self.report.add_error(error)
+        self.logger.warning("%s", error.format())
 
 
 _schema_cache: dict[XtceVersion, etree.XMLSchema] = {}

@@ -40,7 +40,7 @@ def _validate_trigger(
 ) -> ValidationReport[XtceSemanticError]:
     """Validate a trigger against the test scope."""
     report = ValidationReport[XtceSemanticError](title="Trigger validation")
-    model._validate_semantics(report, registry, XtcePath("/System"))
+    model._run_semantic_validation(report, registry, XtcePath("/System"))
     return report
 
 

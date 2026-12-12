@@ -6,7 +6,11 @@ from typing import TYPE_CHECKING, Annotated, Any
 
 from pydantic import AfterValidator, Field
 
-from xtce_lib.common.validation import ValidationReport, XtceSemanticError
+from xtce_lib.common.validation import (
+    SemanticValidationContext,
+    ValidationReport,
+    XtceSemanticError,
+)
 from xtce_lib.common.xtce_path import XtcePath, require_regex
 from xtce_lib.exceptions import DowngradePolicy
 from xtce_lib.generated import xtce_1_1, xtce_1_2, xtce_1_3
@@ -41,9 +45,7 @@ class ParameterRef(XtceBaseModel):
 
     def _validate_semantics(
         self,
-        report: ValidationReport[XtceSemanticError],
-        registry: XtceRegistry,
-        scope: XtcePath,
+        context: SemanticValidationContext,
     ) -> None:
         """Validate this object's semantics.
 
@@ -54,37 +56,28 @@ class ParameterRef(XtceBaseModel):
 
         """
         if self.ref.contains_array or self.ref.contains_aggregate:
-            report.add_error(
-                XtceSemanticError(
-                    scope=scope,
-                    message=f"reference '{self.ref}' contains an array index or "
-                    "aggregate member, but a standalone ParameterRef must reference a "
-                    "parameter only",
-                )
+            context.error(
+                f"reference '{self.ref}' contains an array index or "
+                "aggregate member, but a standalone ParameterRef must reference a "
+                "parameter only"
             )
 
         from .parameter import Parameter
 
         # Check the type of the object the reference resolves to
         try:
-            result = registry.resolve(self.ref, scope)
+            result = context.registry.resolve(self.ref, context.scope)
             if not isinstance(result.target, Parameter):
-                report.add_error(
-                    XtceSemanticError(
-                        scope=scope,
-                        message=f"reference '{self.ref}' resolved to a "
-                        f"'{type(result.target).__name__}' type, "
-                        f"but a 'Parameter' type was expected",
-                    )
+                context.error(
+                    f"reference '{self.ref}' resolved to a "
+                    f"'{type(result.target).__name__}' type, "
+                    "but a 'Parameter' type was expected"
                 )
 
         except KeyError:
-            report.add_error(
-                XtceSemanticError(
-                    scope=scope,
-                    message=f"reference '{self.ref}' does not resolve to a valid "
-                    f"object from scope '{scope}'",
-                )
+            context.error(
+                f"reference '{self.ref}' does not resolve to a valid "
+                f"object from scope '{context.scope}'"
             )
 
     # TODO semantic validation
@@ -135,9 +128,7 @@ class OutputParameterRef(ParameterRef):
 
     def _validate_semantics(
         self,
-        report: ValidationReport[XtceSemanticError],
-        registry: XtceRegistry,
-        scope: XtcePath,
+        context: SemanticValidationContext,
     ) -> None:
         """Validate this object's semantics.
 
@@ -149,36 +140,27 @@ class OutputParameterRef(ParameterRef):
         """
         # TODO make sure this isn't supposed to be an array or aggregate
         if self.ref.contains_array or self.ref.contains_aggregate:
-            report.add_error(
-                XtceSemanticError(
-                    scope=scope,
-                    message=f"reference '{self.ref}' contains an array index or "
-                    "aggregate member, but an OutputParameterRef must reference a "
-                    "parameter only",
-                )
+            context.error(
+                f"reference '{self.ref}' contains an array index or "
+                "aggregate member, but an OutputParameterRef must reference a "
+                "parameter only"
             )
 
         from .parameter import Parameter
 
         try:
-            result = registry.resolve(self.ref, scope)
+            result = context.registry.resolve(self.ref, context.scope)
             if not isinstance(result.target, Parameter):
-                report.add_error(
-                    XtceSemanticError(
-                        scope=scope,
-                        message=f"reference '{self.ref}' resolved to a "
-                        f"'{type(result.target).__name__}' type, "
-                        f"but a 'Parameter' type was expected",
-                    )
+                context.error(
+                    f"reference '{self.ref}' resolved to a "
+                    f"'{type(result.target).__name__}' type, "
+                    "but a 'Parameter' type was expected"
                 )
 
         except KeyError:
-            report.add_error(
-                XtceSemanticError(
-                    scope=scope,
-                    message=f"reference '{self.ref}' does not resolve to a valid object "
-                    f"from scope '{scope}'",
-                )
+            context.error(
+                f"reference '{self.ref}' does not resolve to a valid object "
+                f"from scope '{context.scope}'"
             )
 
     # TODO semantic validation
@@ -240,7 +222,7 @@ class ParameterInstanceRef(ParameterRef):
 
     """
 
-    use_calibrated_value: bool = Field(default=True)
+    use_calibrated_value: bool = True
     """Whether to use the calibrated value of the parameter instance.
 
     If False, the raw/uncalibrated value of the parameter instance will be used.
@@ -343,7 +325,7 @@ class ArgumentInstanceRef(XtceBaseModel):
             - The reference must exist in the metacommand's argument list.
 
         """
-        super()._validate_semantics(report, registry, scope)
+        self._run_semantic_validation(report, registry, scope)
         # TODO maybe need to pass in metacommand or argument list
         # TODO need argument type classes to be defined before semantic validation can be implemented
 
@@ -405,7 +387,7 @@ class InputParameterInstanceRef(ParameterInstanceRef):
             - The reference must be an instance of Parameter.
 
         """
-        super()._validate_semantics(report, registry, scope)
+        self._run_semantic_validation(report, registry, scope)
         # TODO need parameter type classes to be defined before semantic validation can be implemented
 
     # TODO semantic validation
@@ -471,9 +453,7 @@ class ContainerRef(XtceBaseModel):
 
     def _validate_semantics(
         self,
-        report: ValidationReport[XtceSemanticError],
-        registry: XtceRegistry,
-        scope: XtcePath,
+        context: SemanticValidationContext,
     ) -> None:
         """Validate this object's semantics.
 
@@ -484,36 +464,27 @@ class ContainerRef(XtceBaseModel):
 
         """
         if self.ref.contains_array or self.ref.contains_aggregate:
-            report.add_error(
-                XtceSemanticError(
-                    scope=scope,
-                    message=f"reference '{self.ref}' contains an array index or "
-                    "aggregate member, but a ContainerRef must reference a sequence "
-                    "container only",
-                )
+            context.error(
+                f"reference '{self.ref}' contains an array index or "
+                "aggregate member, but a ContainerRef must reference a sequence "
+                "container only"
             )
 
         from .container import SequenceContainer
 
         try:
-            result = registry.resolve(self.ref, scope)
+            result = context.registry.resolve(self.ref, context.scope)
             if not isinstance(result.target, SequenceContainer):
-                report.add_error(
-                    XtceSemanticError(
-                        scope=scope,
-                        message=f"reference '{self.ref}' resolved to a "
-                        f"'{type(result.target).__name__}' type, "
-                        f"but a 'SequenceContainer' type was expected",
-                    )
+                context.error(
+                    f"reference '{self.ref}' resolved to a "
+                    f"'{type(result.target).__name__}' type, "
+                    "but a 'SequenceContainer' type was expected"
                 )
 
         except KeyError:
-            report.add_error(
-                XtceSemanticError(
-                    scope=scope,
-                    message=f"reference '{self.ref}' does not resolve to a valid "
-                    f"object from scope '{scope}'",
-                )
+            context.error(
+                f"reference '{self.ref}' does not resolve to a valid "
+                f"object from scope '{context.scope}'"
             )
 
     # TODO semantic validation
@@ -572,9 +543,7 @@ class ServiceRef(XtceBaseModel):
 
     def _validate_semantics(
         self,
-        report: ValidationReport[XtceSemanticError],
-        registry: XtceRegistry,
-        scope: XtcePath,
+        context: SemanticValidationContext,
     ) -> None:
         """Validate this object's semantics.
 
@@ -593,24 +562,18 @@ class ServiceRef(XtceBaseModel):
         from .space_system import Service
 
         try:
-            result = registry.resolve(self.ref, scope)
+            result = context.registry.resolve(self.ref, context.scope)
             if not isinstance(result.target, Service):
-                report.add_error(
-                    XtceSemanticError(
-                        scope=scope,
-                        message=f"reference '{self.ref}' resolved to a "
-                        f"'{type(result.target).__name__}' type, "
-                        f"but a 'Service' type was expected",
-                    )
+                context.error(
+                    f"reference '{self.ref}' resolved to a "
+                    f"'{type(result.target).__name__}' type, "
+                    "but a 'Service' type was expected"
                 )
 
         except KeyError:
-            report.add_error(
-                XtceSemanticError(
-                    scope=scope,
-                    message=f"reference '{self.ref}' does not resolve to a valid "
-                    f"object from scope '{scope}'",
-                )
+            context.error(
+                f"reference '{self.ref}' does not resolve to a valid "
+                f"object from scope '{context.scope}'"
             )
 
     # TODO semantic validation
@@ -669,9 +632,7 @@ class StreamRef(XtceBaseModel):
 
     def _validate_semantics(
         self,
-        report: ValidationReport[XtceSemanticError],
-        registry: XtceRegistry,
-        scope: XtcePath,
+        context: SemanticValidationContext,
     ) -> None:
         """Validate this object's semantics.
 
@@ -691,27 +652,21 @@ class StreamRef(XtceBaseModel):
         from .stream import CustomStream, FixedFrameStream, VariableFrameStream
 
         try:
-            result = registry.resolve(self.ref, scope)
+            result = context.registry.resolve(self.ref, context.scope)
             if not isinstance(
                 result.target, (CustomStream, FixedFrameStream, VariableFrameStream)
             ):
-                report.add_error(
-                    XtceSemanticError(
-                        scope=scope,
-                        message=f"reference '{self.ref}' resolved to a "
-                        f"'{type(result.target).__name__}' type, "
-                        f"but a 'CustomStream', 'FixedFrameStream' or "
-                        f"'VariableFrameStream' type was expected",
-                    )
+                context.error(
+                    f"reference '{self.ref}' resolved to a "
+                    f"'{type(result.target).__name__}' type, "
+                    "but a 'CustomStream', 'FixedFrameStream' or "
+                    "'VariableFrameStream' type was expected"
                 )
 
         except KeyError:
-            report.add_error(
-                XtceSemanticError(
-                    scope=scope,
-                    message=f"reference '{self.ref}' does not resolve to a valid "
-                    f"object from scope '{scope}'",
-                )
+            context.error(
+                f"reference '{self.ref}' does not resolve to a valid "
+                f"object from scope '{context.scope}'"
             )
 
     # TODO semantic validation

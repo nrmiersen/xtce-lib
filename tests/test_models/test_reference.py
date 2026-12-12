@@ -56,7 +56,7 @@ def _validate_reference(
 ) -> ValidationReport[XtceSemanticError]:
     """Validate a reference against the test scope."""
     report = ValidationReport[XtceSemanticError](title="Reference validation")
-    model._validate_semantics(report, registry, XtcePath("/System"))
+    model._run_semantic_validation(report, registry, XtcePath("/System"))
     return report
 
 
@@ -400,6 +400,16 @@ class TestInputParameterInstanceRef(
         assert (
             xtce.InputParameterInstanceRef(ref=XtcePath("Voltage")).input_name is None
         )
+
+    def test_validate_semantics_tracks_source(self) -> None:
+        """Include the model source when validating through the public entry point."""
+        model = xtce.InputParameterInstanceRef(ref=XtcePath("Missing"))
+        report = ValidationReport[XtceSemanticError](title="Reference validation")
+
+        model.validate_semantics(report, XtceRegistry(), XtcePath("/System"))
+
+        assert len(report.errors) == 1
+        assert report.errors[0].source == ("InputParameterInstanceRef",)
 
     @pytest.mark.parametrize("version", XtceTestVersions.ALL)
     @pytest.mark.parametrize("input_name", [None, "VoltageInput"])

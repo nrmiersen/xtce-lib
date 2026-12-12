@@ -4,20 +4,17 @@ from __future__ import annotations
 
 from abc import ABC
 from decimal import Decimal
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import Annotated, Any
 
 from pydantic import AfterValidator, Field
 
-from xtce_lib.common.validation import ValidationReport, XtceSemanticError
+from xtce_lib.common.validation import SemanticValidationContext
 from xtce_lib.common.xtce_path import XtcePath, require_regex
 from xtce_lib.exceptions import DowngradePolicy
 from xtce_lib.generated import xtce_1_1, xtce_1_2, xtce_1_3
 
 from ._base import XtceBaseModel
 from ._pattern import EXPD_NAME_REF_W_PATH, NAME_REF_W_PATH
-
-if TYPE_CHECKING:
-    from xtce_lib.common.xtce_registry import XtceRegistry
 
 
 class BaseTrigger(XtceBaseModel, ABC):
@@ -50,9 +47,7 @@ class OnParameterUpdateTrigger(BaseTrigger):
 
     def _validate_semantics(
         self,
-        report: ValidationReport[XtceSemanticError],
-        registry: XtceRegistry,
-        scope: XtcePath,
+        context: SemanticValidationContext,
     ) -> None:
         """Validate this object's semantics.
 
@@ -63,36 +58,27 @@ class OnParameterUpdateTrigger(BaseTrigger):
 
         """
         if self.ref.contains_array or self.ref.contains_aggregate:
-            report.add_error(
-                XtceSemanticError(
-                    scope=scope,
-                    message=f"reference '{self.ref}' contains an array index or "
-                    "aggregate member, but a standalone ParameterRef must reference a "
-                    "parameter only",
-                )
+            context.error(
+                f"reference '{self.ref}' contains an array index or "
+                "aggregate member, but a standalone ParameterRef must reference a "
+                "parameter only"
             )
 
         from .parameter import Parameter
 
         try:
-            result = registry.resolve(self.ref, scope)
+            result = context.registry.resolve(self.ref, context.scope)
             if not isinstance(result.target, Parameter):
-                report.add_error(
-                    XtceSemanticError(
-                        scope=scope,
-                        message=f"reference '{self.ref}' resolved to a "
-                        f"'{type(result.target).__name__}' type, "
-                        f"but a 'Parameter' type was expected",
-                    )
+                context.error(
+                    f"reference '{self.ref}' resolved to a "
+                    f"'{type(result.target).__name__}' type, "
+                    "but a 'Parameter' type was expected"
                 )
 
         except KeyError:
-            report.add_error(
-                XtceSemanticError(
-                    scope=scope,
-                    message=f"reference '{self.ref}' does not resolve to a valid object "
-                    f"from scope '{scope}'",
-                )
+            context.error(
+                f"reference '{self.ref}' does not resolve to a valid object "
+                f"from scope '{context.scope}'"
             )
 
     # TODO semantic validation
@@ -163,9 +149,7 @@ class OnContainerUpdateTrigger(BaseTrigger):
 
     def _validate_semantics(
         self,
-        report: ValidationReport[XtceSemanticError],
-        registry: XtceRegistry,
-        scope: XtcePath,
+        context: SemanticValidationContext,
     ) -> None:
         """Validate this object's semantics.
 
@@ -176,36 +160,27 @@ class OnContainerUpdateTrigger(BaseTrigger):
 
         """
         if self.ref.contains_array or self.ref.contains_aggregate:
-            report.add_error(
-                XtceSemanticError(
-                    scope=scope,
-                    message=f"reference '{self.ref}' contains an array index or "
-                    "aggregate member, but a ContainerRef must reference a sequence "
-                    "container only",
-                )
+            context.error(
+                f"reference '{self.ref}' contains an array index or "
+                "aggregate member, but a ContainerRef must reference a sequence "
+                "container only"
             )
 
         from .container import SequenceContainer
 
         try:
-            result = registry.resolve(self.ref, scope)
+            result = context.registry.resolve(self.ref, context.scope)
             if not isinstance(result.target, SequenceContainer):
-                report.add_error(
-                    XtceSemanticError(
-                        scope=scope,
-                        message=f"reference '{self.ref}' resolved to a "
-                        f"'{type(result.target).__name__}' type, "
-                        f"but a 'SequenceContainer' type was expected",
-                    )
+                context.error(
+                    f"reference '{self.ref}' resolved to a "
+                    f"'{type(result.target).__name__}' type, "
+                    "but a 'SequenceContainer' type was expected"
                 )
 
         except KeyError:
-            report.add_error(
-                XtceSemanticError(
-                    scope=scope,
-                    message=f"reference '{self.ref}' does not resolve to a valid "
-                    f"object from scope '{scope}'",
-                )
+            context.error(
+                f"reference '{self.ref}' does not resolve to a valid "
+                f"object from scope '{context.scope}'"
             )
 
     # TODO semantic validation

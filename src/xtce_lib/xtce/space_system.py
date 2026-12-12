@@ -530,7 +530,7 @@ class SpaceSystem(NameDescriptionBase):
 
     space_systems: list["SpaceSystem"] = Field(default_factory=list)
     """Define additional space systems.
-    
+
     May be used as namespaces to segregate portions of the space system into convenient
     groupings. May also be used to specialize a product line generic space system to a
     specific asset instance.

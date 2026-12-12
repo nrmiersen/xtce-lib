@@ -87,6 +87,8 @@ pythonpath = ["tests"]
 [tool.ruff]
 line-length = 88
 exclude = ["**generated/**"]
+[tool.ruff.format]
+docstring-code-format = true
 [tool.ruff.lint]
 select = [
     "D", # pydocstyle

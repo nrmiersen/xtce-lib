@@ -6,9 +6,7 @@ from typing import Any, Self, assert_never
 from pydantic import Field, model_validator
 from xsdata.models.datatype import XmlDate, XmlDateTime
 
-from xtce_lib.common.validation import ValidationReport, XtceSemanticError
-from xtce_lib.common.xtce_path import XtcePath
-from xtce_lib.common.xtce_registry import XtceRegistry
+from xtce_lib.common.validation import SemanticValidationContext
 from xtce_lib.common.xtce_version import XtceVersion
 from xtce_lib.exceptions import DowngradePolicy, XtceUnsupportedError
 from xtce_lib.generated import xtce_1_1, xtce_1_2, xtce_1_3
@@ -57,9 +55,7 @@ class TimeAssociation(ParameterInstanceRef):
 
     def _validate_semantics(
         self,
-        report: ValidationReport[XtceSemanticError],
-        registry: XtceRegistry,
-        scope: XtcePath,
+        context: SemanticValidationContext,
     ) -> None:
         """Validate this object's semantics.
 
@@ -69,7 +65,7 @@ class TimeAssociation(ParameterInstanceRef):
 
         """
         # Verify ref is exists and is a Parameter
-        super()._validate_semantics(report, registry, scope)
+        super()._validate_semantics(context)
 
         # Verify Parameter.type_ref is a AbsoluteTimeParameter
         # TODO need parameter type classes to be defined before semantic validation can be implemented
@@ -220,9 +216,7 @@ class ReferenceTime(XtceBaseModel):
 
     def _validate_semantics(
         self,
-        report: ValidationReport[XtceSemanticError],
-        registry: XtceRegistry,
-        scope: XtcePath,
+        context: SemanticValidationContext,
     ) -> None:
         """Validate this object's semantics.
 
@@ -239,24 +233,18 @@ class ReferenceTime(XtceBaseModel):
 
             # Verify ref is exists and is a Parameter
             try:
-                result = registry.resolve(self.offset_from.ref, scope)
+                result = context.registry.resolve(self.offset_from.ref, context.scope)
                 if not isinstance(result.target, Parameter):
-                    report.add_error(
-                        XtceSemanticError(
-                            scope=scope,
-                            message=f"reference '{self.offset_from.ref}' resolved to a "
-                            f"'{type(result.target).__name__}' type, "
-                            f"but a 'Parameter' type was expected",
-                        )
+                    context.error(
+                        f"reference '{self.offset_from.ref}' resolved to a "
+                        f"'{type(result.target).__name__}' type, "
+                        "but a 'Parameter' type was expected"
                     )
 
             except KeyError:
-                report.add_error(
-                    XtceSemanticError(
-                        scope=scope,
-                        message=f"reference '{self.offset_from.ref}' does not resolve "
-                        f"to a valid object from scope '{scope}'",
-                    )
+                context.error(
+                    f"reference '{self.offset_from.ref}' does not resolve "
+                    f"to a valid object from scope '{context.scope}'"
                 )
 
             # Verify Parameter.type_ref is a RelativeTimeParameter or

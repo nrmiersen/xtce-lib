@@ -820,8 +820,10 @@ class MathOperator(StrEnum):
 
     LOGICAL_OR = "||"
     """Logical or: ``x1 x2 -- x1 || x2``."""
+
     LOGICAL_NOT = "!"
     """Logical not: ``x -- !x``."""
+
     EQUAL = "=="
     """Equal to: ``x1 x2 -- x1 == x2``."""
 
@@ -913,15 +915,14 @@ class MathOperator(StrEnum):
         return 1
 class ComparisonOperator(StrEnum):
     """Comparison operators for use in conditions."""
+
     EQ = "=="
     """Equal to."""
 
     NEQ = "!="
     """Not equal to."""
-
     LT = "<"
     """Less than."""
-
     LTE = "<="
     """Less than or equal to."""
 
@@ -981,9 +982,9 @@ class Radix(StrEnum):
 
     HEXADECIMAL = "Hexadecimal"
     """Hexadecimal radix (i.e. 0x1, 0x2, 0x3, ...)."""
-
     OCTAL = "Octal"
     """Octal radix (i.e. 0o1, 0o2, 0o3, ...)."""
+
     BINARY = "Binary"
     """Binary radix (i.e. 0b1, 0b10, 0b11, ...)."""
 class FloatingPointNotation(StrEnum):
@@ -994,9 +995,9 @@ class FloatingPointNotation(StrEnum):
 
     SCIENTIFIC = "scientific"
     """Scientific floating point notation (e.g., 1.2345e2)."""
+
     ENGINEERING = "engineering"
     """Engineering floating point notation (e.g., 123.45e0)."""
-
 class EpochTime(StrEnum):
     """Union values of common epoch definitions for document convenience."""
 
@@ -1004,8 +1005,6 @@ class EpochTime(StrEnum):
     J2000 = "J2000"
     UNIX = "UNIX"
     GPS = "GPS"
-
-
 class ConsequenceLevel(StrEnum):
     """Defines the criticality level of a command.
 
@@ -1042,8 +1041,6 @@ class ConsequenceLevel(StrEnum):
     FORBIDDEN = "forbidden"
     USER1 = "user1"
     USER2 = "user2"
-
-
 class VerifierType(StrEnum):
     """An enumerated list of verifier types."""
 

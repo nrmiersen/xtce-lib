@@ -211,6 +211,7 @@ class SimpleAlgorithm(NameDescriptionBase, ABC):
     """
 
     # TODO semantic validation
+    # TODO maybe allow algorithm_text to accept actual Python functions directly
 
     _v1_1_type = xtce_1_1.SimpleAlgorithmType
     _v1_2_type = xtce_1_2.SimpleAlgorithmType
